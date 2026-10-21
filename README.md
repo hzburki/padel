@@ -151,6 +151,7 @@ npm run build      # build for production into dist/
 npm run preview    # serve the build (needed to try offline mode and installing)
 npm run emulators  # local Firebase, for broadcasting a game from the dev server
 npm run shots      # in Chrome and Safari: compare every screen with its screenshot, and play whole games
+npm run shots:quick  # the same at phone size in Chrome only, for a quicker check while working
 ```
 
 `npm run shots` does two things, each in Chrome's engine and in Safari's:
@@ -167,8 +168,8 @@ npm run shots      # in Chrome and Safari: compare every screen with its screens
   directly on the local emulators.
 
 It starts the dev server and the local emulators itself, or uses the ones already running. The first time,
-download its browsers with `npx playwright install chromium webkit`. Add `--project phone-safari` to run one
-size in one browser, or `flows` to only play the games. Safari's engine on a Mac is not an iPhone: the
+download its browsers with `npx playwright install chromium webkit`. `npm run shots:screens`, `shots:flows` and
+`shots:rules` run one of the three parts, and `--project phone-safari` runs one size in one browser. Safari's engine on a Mac is not an iPhone: the
 notch, the home bar and the installed app still need a real phone.
 
 Built with React, Vite, TypeScript, Tailwind CSS and shadcn/ui. The rules live in plain functions in

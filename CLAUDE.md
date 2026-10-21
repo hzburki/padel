@@ -81,6 +81,10 @@ npm run lint         # oxlint
 npm test             # vitest run
 npm run test:watch
 npm run shots        # Chrome and Safari: compare every screen with its image, and play whole games
+npm run shots:quick  # the same at phone size in Chrome only: about a third of the time, for while you work
+npm run shots:screens  # only the screen images
+npm run shots:flows    # only the played games
+npm run shots:rules    # only the Firestore rules
 npm run emulators    # local Firebase, needed to broadcast in dev
 
 npx vitest run src/lib/americano.test.ts           # one file
