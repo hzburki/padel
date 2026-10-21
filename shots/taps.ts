@@ -157,6 +157,23 @@ export async function finishMatch(page: Page) {
 
 // Sharing -----------------------------------------------------------------
 
+// A document the way Firestore's REST API wants it. Every number here is a
+// whole one.
+type Value = string | number | boolean | Value[] | { [name: string]: Value }
+export type Fields = { [name: string]: Value }
+
+function value(of: Value): object {
+  if (typeof of === "string") return { stringValue: of }
+  if (typeof of === "boolean") return { booleanValue: of }
+  if (typeof of === "number") return { integerValue: String(of) }
+  if (Array.isArray(of)) return { arrayValue: { values: of.map(value) } }
+  return { mapValue: body(of) }
+}
+
+export const body = (fields: Fields) => ({
+  fields: Object.fromEntries(Object.entries(fields).map(([name, of]) => [name, value(of)])),
+})
+
 // The run starts as soon as the Firestore emulator answers, which is before
 // the Auth one does, and their first sign-in and write take seconds: longer
 // than the app waits for a game to go online. Do one of each first.
@@ -167,7 +184,23 @@ export async function emulatorsReady(playwright: PlaywrightWorkerArgs["playwrigh
     const { localId, idToken } = await reply.json()
     const written = await request.patch(`http://localhost:8080/v1/projects/demo-padel/databases/(default)/documents/live/warmup${Date.now()}`, {
       headers: { Authorization: `Bearer ${idToken}` },
-      data: { fields: { owner: { stringValue: localId }, json: { stringValue: "{}" } } },
+      // A match in the shape the app puts online, so the rules let it in.
+      data: body({
+        owner: localId,
+        game: {
+          kind: "match",
+          name: "Warm-up",
+          createdAt: 0,
+          finished: false,
+          teams: { 0: ["Ann", "Ben"], 1: ["Cal", "Dee"] },
+          bestOf: 1,
+          setsAs: "bestOf",
+          gamesPerSet: 6,
+          deuce: "advantage",
+          scoreBy: "points",
+          points: {},
+        },
+      }),
     })
     expect(written.ok()).toBe(true)
   }).toPass({ timeout: 60_000 })

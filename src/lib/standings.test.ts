@@ -196,6 +196,16 @@ describe("computeStandings", () => {
       ]
       expect(byId(computeStandings(ids(5), r, { final: true })).p4.points).toBe(10.5)
     })
+
+    it("counts 27 points from 3 games as exactly 63 when others played 7", () => {
+      // 27 × 7 ÷ 3 comes out as 63.00000000000001 in floating point, which
+      // would rank above a player with a plain 63 instead of tying.
+      const r: Round[] = [
+        ...Array.from({ length: 3 }, () => round(match("p2 p5", 9, 7, "p3 p4"))),
+        ...Array.from({ length: 4 }, () => round(match("p2 p1", 8, 8, "p3 p4"))),
+      ]
+      expect(byId(computeStandings(ids(5), r, { final: true })).p5.points).toBe(63)
+    })
   })
 })
 
