@@ -1,7 +1,7 @@
 // Walks the app the way an organiser would and compares every screen with
 // its stored image in shots/images. Run with `npm run shots`.
 import { expect, test, type Page } from "@playwright/test"
-import { NAMES, NOW, seed } from "./seed"
+import { NAMES, NOW, seed, seedTeams } from "./seed"
 
 test.beforeEach(async ({ page }) => {
   await page.clock.setFixedTime(NOW)
@@ -158,4 +158,48 @@ test("a match in play and a finished match", async ({ page }) => {
   await shot(page, "63-match-finished")
   await scrollTo(page, "end")
   await shot(page, "64-match-finished-bottom")
+})
+
+test("a Team Americano: setup cards, rounds, standings, the team sheet and the result", async ({ page }) => {
+  await home(page)
+  await tap(page, 'button:has-text("New game")')
+  await tap(page, 'button:has-text("Team Americano")')
+  const player = page.locator('input[placeholder*="player" i]').filter({ visible: true })
+  for (const name of NAMES.slice(0, 8)) {
+    await player.fill(name)
+    await page.keyboard.press("Enter")
+  }
+  await player.blur()
+  await expect(page.locator("html")).not.toHaveAttribute("data-typing")
+  // Pick teams: the cards start empty, the same every run (Random teams is not).
+  await tap(page, 'button:has-text("Pick teams")')
+  await scrollTo(page, "start")
+  await page.getByRole("heading", { name: "Teams" }).scrollIntoViewIfNeeded()
+  await shot(page, "70-new-team-cards")
+  await tap(page, 'button[aria-label^="Pick a player for team"]')
+  await shot(page, "71-sheet-pick-player")
+  await closeSheet(page)
+
+  await home(page)
+  await page.evaluate(seedTeams, { names: NAMES, now: NOW })
+  await home(page)
+  await tap(page, 'button:has-text("Continue")')
+  await shot(page, "72-team-rounds")
+  await tap(page, 'button:has-text("Standings")')
+  await shot(page, "73-team-standings")
+  await tap(page, 'button[aria-label="More"]')
+  await tap(page, 'button:has-text("Add or remove teams")')
+  await shot(page, "74-sheet-teams")
+  await closeSheet(page)
+  await tap(page, 'button[aria-label="More"]')
+  await tap(page, 'button:has-text("Edit names")')
+  await shot(page, "75-sheet-rename-teams")
+  await closeSheet(page)
+
+  await home(page)
+  await tap(page, 'button:has-text("Fixed partners final")')
+  await expect(page.locator('img[alt="Top three"]')).toBeVisible()
+  await shot(page, "76-finished-team")
+  await scrollTo(page, "end")
+  await shot(page, "77-finished-team-bottom")
 })

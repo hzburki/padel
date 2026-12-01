@@ -45,7 +45,8 @@ export function StandingsTable({
               </span>
               <span className="min-w-0 flex-1">
                 <span className="flex items-center gap-1.5 text-[1.0625rem] type-label">
-                  <span className="truncate">{nameOf.get(row.playerId)}</span>
+                  {/* A team's name holds two players: it may take two lines, so the partner isn't cut off. */}
+                  <span className={teams ? "line-clamp-2 break-words" : "truncate"}>{nameOf.get(row.playerId)}</span>
                   {left?.has(row.playerId) && <LeftBadge />}
                   {places !== 0 && (
                     <span
