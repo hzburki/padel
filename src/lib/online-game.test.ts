@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 import { changedFields, changesLineUp, fromOnline, REMOVED, stillAsSeen, toOnline } from "./online-game"
 import { createSetMatch } from "./set-match-setup"
 import { addPoint, undoPoint } from "./set-match"
-import { addPlayer, createTournament, removePlayer, renameTournament, setScore } from "./tournament"
+import { addPlayer, addTeam, createTeamTournament, createTournament, removePlayer, removeTeam, renameTournament, setScore } from "./tournament"
 import type { SetMatch, Side, Tournament } from "./types"
 
 function counter() {
@@ -358,5 +358,38 @@ describe("a copy that is refused", () => {
   it("has a point won by neither team, or not named by a number", () => {
     refused({ ...toOnline(setMatch()), points: { 0: 2 } })
     refused({ ...toOnline(setMatch()), points: { first: 0 } })
+  })
+})
+
+describe("a team change made from what a phone had seen", () => {
+  // Four teams on 2 courts, players id1 to id8, round 1 scored.
+  const seen = () => {
+    const names = ["Ana", "Ben", "Cai", "Dee", "Eli", "Fay", "Gus", "Hal"]
+    const pairs = [0, 2, 4, 6].map((i) => [names[i], names[i + 1]] as [string, string])
+    const t = createTeamTournament(
+      { name: "Teams", playerNames: names, courts: 2, target: 16, scoringMode: "total", roundCount: 3 },
+      pairs,
+      { now: 1000, newId: counter(), rng: () => 0.5 },
+    )
+    return setScore(setScore(t, 0, 1, { a: 9, b: 7 }), 0, 2, { a: 8, b: 8 })
+  }
+  const added = (t: Tournament, names: [string, string]) => {
+    let n = 0
+    return addTeam(t, names, "sameTime", { newId: () => `new${++n}`, rng: () => 0.5 })
+  }
+  const online = (t: Tournament) => toOnline(fromGame(t.id, toOnline(t)))
+
+  it("is a change to who plays when a team is added or removed", () => {
+    expect(changesLineUp(toOnline(seen()), toOnline(added(seen(), ["Ivy", "Jo"])))).toBe(true)
+    expect(changesLineUp(toOnline(seen()), toOnline(removeTeam(seen(), 2, "sameTime", true, () => 0.5)))).toBe(true)
+  })
+
+  it("no longer fits when another organiser added a team there: two adding at once, one is refused", () => {
+    expect(stillAsSeen(online(added(seen(), ["Kim", "Lu"])), toOnline(seen()))).toBe(false)
+  })
+
+  it("comes back the same with a team added and one removed", () => {
+    const changed = removeTeam(added(seen(), ["Ivy", "Jo"]), 1, "sameTime", false, () => 0.5)
+    expect(fromGame(changed.id, toOnline(changed))).toEqual(changed)
   })
 })
