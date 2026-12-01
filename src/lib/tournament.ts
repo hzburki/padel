@@ -222,14 +222,19 @@ export interface PreviousSetup {
   courts: number
   target: number
   scoringMode: ScoringMode
+  teams?: [string, string][] // a Team Americano: the teams still in, by name
 }
 
 export function previousSetup(tournament: Tournament): PreviousSetup {
+  const byId = new Map(tournament.players.map((p) => [p.id, p.name]))
   return {
     playerNames: tournament.players.filter((p) => !p.left).map((p) => p.name),
     courts: tournament.courts,
     target: tournament.target,
     scoringMode: tournament.scoringMode,
+    ...(isTeamGame(tournament) && {
+      teams: teamsStillIn(tournament.players).map((pair) => pair.map((id) => byId.get(id) ?? "") as [string, string]),
+    }),
   }
 }
 

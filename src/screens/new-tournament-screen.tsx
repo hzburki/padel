@@ -69,8 +69,9 @@ export function NewTournamentScreen({
   const [startFailed, setStartFailed] = useState(false)
   const [confirmDiscard, setConfirmDiscard] = useState(false)
   const [pickTarget, setPickTarget] = useState(false)
-  // The team cards, null until Random teams or Pick teams is tapped.
-  const [slots, setSlots] = useState<TeamSlots | null>(null)
+  // The team cards, null until Random teams or Pick teams is tapped. Play
+  // again starts with the same teams.
+  const [slots, setSlots] = useState<TeamSlots | null>(from?.teams ?? null)
   const draftRef = useRef<HTMLInputElement>(null)
 
   // The typed-but-not-added name still counts, so nobody gets lost. One

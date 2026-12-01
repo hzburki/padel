@@ -14,7 +14,7 @@ type Kind = SavedEvent["kind"] | "teams"
 // Setup for any kind of game. The cards at the top pick which form shows
 // below them.
 export function NewGameScreen({ from, fromMatch }: { from?: PreviousSetup; fromMatch?: PreviousMatchSetup }) {
-  const [kind, setKind] = useState<Kind>(fromMatch ? "match" : "americano")
+  const [kind, setKind] = useState<Kind>(fromMatch ? "match" : from?.teams ? "teams" : "americano")
   const picker = (
     <div className="mt-3 grid grid-cols-3 gap-2">
       <KindCard

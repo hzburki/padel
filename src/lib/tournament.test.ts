@@ -907,3 +907,29 @@ describe("removing a team", () => {
     })
   })
 })
+
+describe("previousSetup of a Team Americano", () => {
+  it("play again keeps the same teams", () => {
+    expect(previousSetup(teamPlaying(3, 1, 3, 1))).toMatchObject({
+      playerNames: ["Ana", "Ben", "Cai", "Dee", "Eli", "Fay"],
+      teams: [
+        ["Ana", "Ben"],
+        ["Cai", "Dee"],
+        ["Eli", "Fay"],
+      ],
+    })
+  })
+
+  it("leaves out a team that left, and keeps a team that joined", () => {
+    const t = removeTeam(addTeam(teamPlaying(3, 1, 3, 1), ["Ivy", "Jo"], "sameTime", { newId: newIds() }), 2, "sameTime", true)
+    expect(previousSetup(t).teams).toEqual([
+      ["Ana", "Ben"],
+      ["Eli", "Fay"],
+      ["Ivy", "Jo"],
+    ])
+  })
+
+  it("has no teams for a plain Americano", () => {
+    expect(previousSetup(playing(4, 1, 3, 1))).not.toHaveProperty("teams")
+  })
+})
