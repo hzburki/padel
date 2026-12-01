@@ -33,21 +33,24 @@ export function gamesCounted(players: Player[], rounds: Round[]): Map<PlayerId, 
   return new Map(stillIn.map((p) => [p.id, (games.get(p.id) ?? 0) + startedWith(p)]))
 }
 
-// How many matches run at once: limited by courts and by players.
-export function courtsInPlay(playerCount: number, courts: number): number {
-  return Math.min(courts, Math.floor(playerCount / 4))
+// How many matches run at once: limited by courts and by players. A court
+// holds 4 players, or 2 teams in a Team Americano.
+export function courtsInPlay(count: number, courts: number, perCourt = 4): number {
+  return Math.min(courts, Math.floor(count / perCourt))
 }
 
 // Who sits out the next round. Only players who don't fit on a court sit,
 // and they are the ones with the most games so far, ties broken at random.
 // Repeating this every round keeps max(games) - min(games) <= 1.
+// In a Team Americano the ids are teams, and a court holds 2 of them.
 export function pickBench(
   players: PlayerId[],
   gamesPlayed: Map<PlayerId, number>,
   courts: number,
   rng: Rng = Math.random,
+  perCourt = 4,
 ): PlayerId[] {
-  const benchSize = players.length - 4 * courtsInPlay(players.length, courts)
+  const benchSize = players.length - perCourt * courtsInPlay(players.length, courts, perCourt)
   if (benchSize === 0) return []
 
   // Shuffle first so the stable sort leaves tied players in random order.

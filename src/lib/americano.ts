@@ -71,7 +71,7 @@ export function sameMatchesRounds({ games, places, before, maxRounds }: SameMatc
   return maxRounds
 }
 
-function gcd(a: number, b: number): number {
+export function gcd(a: number, b: number): number {
   return b === 0 ? a : gcd(b, a % b)
 }
 
