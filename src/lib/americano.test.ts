@@ -136,6 +136,12 @@ describe("sameMatchesRounds", () => {
     expect(rounds([10, 10, 10, 10, 0], 4, [3, 4, 5], 5)).toBe(5)
   })
 
+  it("keeps to the target when nobody sits out, so more rounds could never close the gap", () => {
+    // Two teams sat out twice, then a team joined: 8 players on 2 courts all
+    // play every round and stay 2 games apart. They were due 1.3 games each.
+    expect(rounds([2, 2, 0, 0, 0, 0, 0, 0], 8, [2, 4, 6], 97)).toBe(1)
+  })
+
   it("always plays at least one more round", () => {
     expect(rounds(all(4, 2), 4, [0, 4, 4])).toBe(1)
   })

@@ -395,6 +395,13 @@ describe("the standings shown for a game", () => {
     expect(shownStandings({ players: teams, rounds }, { final: true }).map((r) => r.points)).toEqual([20, 18, 8])
   })
 
+  it("leaves a removed team set to Keep as scored out of the final scaling", () => {
+    const left = teams.map((p) => (p.team === 1 ? { ...p, left: { scaleUp: false } } : p))
+    const points = new Map(shownStandings({ players: left, rounds }, { final: true }).map((r) => [r.playerId, r.points]))
+    expect(points.get("p1")).toBe(10) // Ana & Ben: 10 from 1 game, kept as scored
+    expect(points.get("p5")).toBe(8) // Eve & Fin: 4 from 1 game, scaled to 2
+  })
+
   it("names every player of a team after both partners", () => {
     const names = rowNames(teams)
     expect(names.get("p1")).toBe("Ana & Ben")

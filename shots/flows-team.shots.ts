@@ -64,6 +64,12 @@ test("random teams: shuffled, changed by hand, played to the share image", async
   await tap(page, 'button:has-text("Shuffle")')
   await expect(slots(page)).toHaveCount(0)
 
+  // The setup speaks of teams: who sits out, and what fewer rounds mean.
+  await expect(page.getByText("1 match at a time, 1 team sitting out each round.")).toBeVisible()
+  await tap(page, 'button[aria-label="Fewer"]', 2)
+  await expect(sheet(page).getByText("2 teams will play one match fewer")).toBeVisible()
+  await sheet(page).getByRole("button", { name: /Use 3 rounds/ }).click()
+
   await startTournament(page)
   // 3 teams on 1 court: one team sits out each round, named as a team.
   await expect(page.getByText(/Sitting out: \w+ & \w+$/).first()).toBeVisible()
@@ -99,6 +105,12 @@ test("picked teams: every slot by hand, and no start with an odd number of playe
   await startTournament(page)
   await expect(courts(page).first()).toContainText("Ann & Dee")
   await expect(courts(page).first()).toContainText("Ben & Cal")
+
+  // With only 2 teams in, a team can be added but none removed.
+  await tap(page, 'button[aria-label="More"]')
+  await tap(page, 'button:has-text("Add or remove teams")')
+  await expect(sheet(page).getByText("Add a team below.")).toBeVisible()
+  await expect(sheet(page).getByRole("button", { name: /^Remove / })).toHaveCount(0)
 })
 
 test("a team joins and one leaves mid game; a rename keeps the team's points; play again keeps the teams", async ({ page }) => {

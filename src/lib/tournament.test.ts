@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest"
-import { countGamesPlayed } from "./bench"
+import { countGamesPlayed, gamesCounted, type Rng } from "./bench"
+import { fromOnline, toOnline } from "./online-game"
+import { shownStandings } from "./standings"
 import type { Tournament } from "./types"
 import {
   addPlayer,
@@ -931,5 +933,98 @@ describe("previousSetup of a Team Americano", () => {
 
   it("has no teams for a plain Americano", () => {
     expect(previousSetup(playing(4, 1, 3, 1))).not.toHaveProperty("teams")
+  })
+})
+
+// Deterministic stand-in for Math.random (mulberry32).
+function seededRng(seed: number): Rng {
+  return () => {
+    seed = (seed + 0x6d2b79f5) | 0
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32
+  }
+}
+
+describe("a Team Americano through any mix of scores, teams joining and teams leaving", () => {
+  const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("")
+  const gap = (games: Map<string, number>) => Math.max(...games.values()) - Math.min(...games.values())
+
+  // Every rule a team game must keep after each change, whatever came before.
+  function expectTeamRules(t: Tournament, label: string) {
+    const team = new Map(t.players.map((p) => [p.id, p.team]))
+    const from = firstOpenRound(t)
+    const stillIn = t.players.filter((p) => !p.left)
+    t.rounds.forEach((round, r) => {
+      for (const { teamA, teamB } of round.matches) {
+        expect(team.get(teamA[0]), `${label}: partners stay together`).toBe(team.get(teamA[1]))
+        expect(team.get(teamB[0]), `${label}: partners stay together`).toBe(team.get(teamB[1]))
+        expect(team.get(teamA[0]), `${label}: a team never plays itself`).not.toBe(team.get(teamB[0]))
+      }
+      const benched = round.benched.map((id) => team.get(id))
+      for (const sitting of new Set(benched)) expect(benched.filter((n) => n === sitting), `${label}: partners sit out together`).toHaveLength(2)
+      if (r < from) return
+      const placed = [...round.matches.flatMap((m) => [...m.teamA, ...m.teamB]), ...round.benched]
+      expect(placed.sort(), `${label}: everyone still in is placed once in round ${r}`).toEqual(stillIn.map((p) => p.id).sort())
+      expect(round.matches, `${label}: courts in round ${r}`).toHaveLength(Math.min(t.courts, Math.floor(stillIn.length / 4)))
+    })
+    const kept = gap(gamesCounted(t.players, t.rounds.slice(0, from)))
+    expect(gap(gamesCounted(t.players, t.rounds)), `${label}: never further apart than the kept rounds left them`).toBeLessThanOrEqual(Math.max(1, kept))
+    expect(t.rounds.length - from, `${label}: rounds left`).toBeLessThanOrEqual(30)
+    expect(shownStandings(t, { final: true }), `${label}: one row per team`).toHaveLength(new Set(t.players.map((p) => p.team)).size)
+    expect(fromOnline(t.id, { game: toOnline(t) }), `${label}: the online copy comes back the same`).toEqual(t)
+  }
+
+  it("keeps every team rule after each change, in 40 games played at random", () => {
+    for (let seed = 0; seed < 40; seed++) {
+      const rng = seededRng(seed)
+      const teams = 2 + Math.floor(rng() * 6)
+      const names = LETTERS.slice(0, 2 * teams).map((l) => l + l.toLowerCase())
+      const pairs = Array.from({ length: teams }, (_, i) => [names[2 * i], names[2 * i + 1]] as [string, string])
+      let ids = 0
+      const newId = () => `p${++ids}`
+      const courts = Math.max(1, Math.min(1 + Math.floor(rng() * 3), Math.floor(teams / 2)))
+      let t = createTeamTournament({ ...valid, playerNames: names, courts, roundCount: 2 + Math.floor(rng() * 6) }, pairs, { now: 0, newId, rng })
+      for (let step = 0; step < 8; step++) {
+        const roll = rng()
+        const round = t.rounds[firstOpenRound(t)]
+        if (roll < 0.4 && round) {
+          t = setScore(t, firstOpenRound(t), round.matches[Math.floor(rng() * round.matches.length)].court, { a: 10, b: 6 })
+        } else if (roll < 0.7) {
+          const joining: [string, string] = [`New${seed}x${step}a`, `New${seed}x${step}b`]
+          if (addTeamProblems(t, joining).length === 0) t = addTeam(t, joining, rng() < 0.5 ? "sameTime" : "sameMatches", { newId, rng })
+        } else if (removeTeamProblems(t).length === 0) {
+          const inTeams = [...new Set(t.players.filter((p) => !p.left).map((p) => p.team!))]
+          t = removeTeam(t, inTeams[Math.floor(rng() * inTeams.length)], rng() < 0.5 ? "sameTime" : "sameMatches", rng() < 0.5, rng)
+        }
+        expectTeamRules(t, `seed ${seed}, step ${step}`)
+      }
+    }
+  })
+})
+
+describe("team slots through any mix of edits", () => {
+  it("never holds a name twice or a name no longer entered, with a card for every two players", () => {
+    const pool = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("").map((l) => l + l.toLowerCase())
+    for (let seed = 0; seed < 200; seed++) {
+      const rng = seededRng(seed)
+      let names = pool.slice(0, 4 + Math.floor(rng() * 8))
+      let slots = rng() < 0.5 ? randomTeams(names, rng) : fitTeams([], names)
+      for (let step = 0; step < 20; step++) {
+        const roll = rng()
+        if (roll < 0.2) names = names.filter((_, i) => i !== Math.floor(rng() * names.length))
+        else if (roll < 0.35) names = [...names, `New${step}`]
+        slots = fitTeams(slots, names)
+        if (roll >= 0.35 && roll < 0.65 && slots.length > 0) slots = clearSlot(slots, Math.floor(rng() * slots.length), rng() < 0.5 ? 0 : 1)
+        const free = unteamed(slots, names)
+        const empty = slots.flatMap((card, i) => card.flatMap((n, j) => (n === null ? [[i, j as 0 | 1] as const] : [])))
+        if (roll >= 0.65 && free.length > 0 && empty.length > 0) slots = fillSlot(slots, empty[0][0], empty[0][1], free[0])
+
+        const placed = slots.flat().filter((n) => n !== null)
+        expect(new Set(placed).size).toBe(placed.length)
+        expect(placed.every((n) => names.includes(n))).toBe(true)
+        expect(slots).toHaveLength(Math.ceil(names.length / 2))
+      }
+    }
   })
 })
