@@ -5,7 +5,7 @@
 <h1 align="center">Padel</h1>
 
 <p align="center">
-  Americano tournaments and matches with your friends.<br />
+  Americano tournaments, Team Americano and matches with your friends.<br />
   Scored courtside on your phone. Works offline.
 </p>
 
@@ -24,6 +24,11 @@ unless you broadcast a game.
 - **Americano.** A tournament for 4 or more players on any number of courts. Partners rotate every round, each player
   scores the points their team wins, and the app makes the whole schedule up front with fair sit-outs. Play to any
   target from 8 to 32, as total points or first to.
+- **Team Americano.** Americano with fixed partners: an even number of players, 4 or more, in teams of two that
+  stay together all game. Only the opponents change, so every team meets every other once. Make the teams at
+  random (shuffle as often as you like) or pick them slot by slot, and change either by hand. The standings,
+  rounds and results image list teams ("Ana & Ben"). Mid game, teams join and leave two players at a time:
+  menu, then Add or remove teams. Play again keeps the same teams.
 - **Match.** Two pairs, scored point by point into games and sets. Best of 1, 3 or 5 sets, a tie-break when the games
   are level, advantage or golden point at 40–40, and undo for a mis-tap.
 
@@ -162,7 +167,7 @@ npm run shots:quick  # the same at phone size in Chrome only, for a quicker chec
   images with `npm run shots -- --update-snapshots`. The images are not in the repo: the first run on a
   machine makes them, and fails once for doing so.
 - At phone size it plays whole games by tapping (the `shots/flows-*.shots.ts` files): every kind of
-  Americano and of match from the first score to the result, the same game in two tabs, a broadcast
+  Americano, Team Americano and match from the first score to the result, the same game in two tabs, a broadcast
   followed by a friend, and a game scored by friends from phones of their own.
 - It checks who may change a game online (`shots/rules.shots.ts`): the rules in `firestore.rules`, asked
   directly on the local emulators.

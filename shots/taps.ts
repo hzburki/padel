@@ -90,6 +90,40 @@ export async function removePlayer(page: Page, name: string) {
   await expect(sheet(page)).toHaveCount(0)
 }
 
+// Team Americano -----------------------------------------------------------
+
+// Fills in the New game form for a Team Americano with the players paired at
+// random, without starting it.
+export async function fillTeamAmericano(page: Page, setup: Parameters<typeof fillAmericano>[1]) {
+  await fillAmericano(page, setup)
+  await tap(page, 'button:has-text("Team Americano")')
+  await tap(page, 'button:has-text("Random teams")')
+}
+
+export async function newTeamAmericano(page: Page, setup: Parameters<typeof fillAmericano>[1]) {
+  await fillTeamAmericano(page, setup)
+  await startTournament(page)
+}
+
+// A team joins a running Team Americano, with the choices left as they are.
+export async function addTeam(page: Page, names: [string, string]) {
+  await tap(page, 'button[aria-label="More"]')
+  await tap(page, 'button:has-text("Add or remove teams")')
+  await sheet(page).getByLabel("New team, first player").fill(names[0])
+  await sheet(page).getByLabel("New team, partner").fill(names[1])
+  await sheet(page).getByRole("button", { name: `Add ${names[0]} & ${names[1]}` }).click()
+  await expect(sheet(page)).toHaveCount(0)
+}
+
+// A team leaves a running Team Americano, with the choices left as they are.
+export async function removeTeam(page: Page, name: string) {
+  await tap(page, 'button[aria-label="More"]')
+  await tap(page, 'button:has-text("Add or remove teams")')
+  await sheet(page).getByRole("button", { name: `Remove ${name}` }).click()
+  await sheet(page).getByRole("button", { name: "Remove", exact: true }).click()
+  await expect(sheet(page)).toHaveCount(0)
+}
+
 export async function finishTournament(page: Page) {
   await tap(page, 'button:has-text("Finish tournament")')
   await sheet(page).getByRole("button", { name: "Finish", exact: true }).click()

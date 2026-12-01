@@ -10,9 +10,10 @@
 
 ## The app
 
-A phone-first PWA for casual padel among friends. Two kinds of game, picked on the New game screen:
+A phone-first PWA for casual padel among friends. Three kinds of game, picked on the New game screen:
 
 - **Americano**: a tournament for 4 or more players, partners change every round.
+- **Team Americano**: Americano with fixed pairs; only the opponents change. See "Team Americano" below.
 - **Match**: one 2 v 2 match, scored in points, games and sets.
 
 No other format (no Mexicano, no draws, no box leagues).
@@ -162,6 +163,23 @@ round.
   last one with a score and makes the rest again with the same rules. A leaver stays in `players` with
   `left`; a joiner has `joinedAt`.
 - The schedule is made in `src/lib/americano.ts` (sitting out in `bench.ts`). React only shows it.
+
+## Team Americano
+
+Americano with fixed partners. It is stored as an Americano (`kind: "americano"`) whose players have `team`
+numbers; nothing else marks it (`isTeamGame`). There is no separate `kind`, so `firestore.rules` and the online
+copy need nothing new.
+
+- An even number of players, 4 or more. Both partners share a team number, 1, 2, 3…; a team added mid game
+  takes the number after the highest so far, never a removed team's.
+- Matches still store player pairs (`teamA`, `teamB`); in a team game each pair is always one team.
+- The schedule is in `src/lib/team-schedule.ts`: a court holds 2 teams, who sits out uses `pickBench` with
+  `perCourt` 2, and teams are paired so every team meets every other once where the rounds allow.
+- Standings have one row per team (`shownStandings`, `teamStandings`), named "Ana & Ben" (`rowNames`). The
+  team has the points each partner scored, not both added up. Final scaling works as for players.
+- Players come and go two at a time (`addTeam`, `removeTeam`); a single player can't be removed.
+- Setup: Random teams or Pick teams, then team cards. The slot rules are in `tournament.ts` (`randomTeams`,
+  `fitTeams`, `fillSlot`, `clearSlot`, `teamSetupProblems`); `team-picker.tsx` only shows them.
 
 ## Match
 

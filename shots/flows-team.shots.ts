@@ -1,0 +1,193 @@
+// Team Americano played by tapping: both ways of making teams, a whole game,
+// teams coming and going, and a broadcast with a second organiser. No stored
+// images. Broadcasts go to the local emulators. See taps.ts for the steps.
+import { expect, test, type Page } from "@playwright/test"
+import {
+  addScorer,
+  addTeam,
+  catchShare,
+  closeOtherPhones,
+  courts,
+  emulatorsReady,
+  fillAmericano,
+  fillTeamAmericano,
+  finishTournament,
+  home,
+  newPhone,
+  newTeamAmericano,
+  PNG_START,
+  removeTeam,
+  score,
+  sharedFile,
+  sheet,
+  startTournament,
+  tap,
+  unscored,
+  watchLink,
+} from "./taps"
+
+const SIX = ["Ann", "Ben", "Cal", "Dee", "Eve", "Fay"]
+const EIGHT = [...SIX, "Gus", "Hal"]
+
+const start = (page: Page) => page.getByRole("button", { name: "Start tournament" })
+const slots = (page: Page) => page.locator('button[aria-label^="Pick a player for team"]').filter({ visible: true })
+const standings = (page: Page) => page.locator("ol").filter({ visible: true }).last()
+// The rounds list on screen: every match and who sits out.
+const rounds = (page: Page) => page.locator("main").filter({ visible: true })
+
+test.beforeAll(({ playwright }) => emulatorsReady(playwright))
+test.afterEach(closeOtherPhones)
+
+test("random teams: shuffled, changed by hand, played to the share image", async ({ page }) => {
+  await catchShare(page)
+  await fillTeamAmericano(page, { name: "Random six", players: SIX })
+  await expect(page.locator("main").filter({ visible: true }).getByText("Team 3")).toBeVisible()
+  await expect(slots(page)).toHaveCount(0)
+  await expect(start(page)).toBeEnabled()
+
+  // × takes a player out: Start waits until the slot is filled again.
+  const first = page.locator('button[aria-label^="Take "]').filter({ visible: true }).first()
+  const name = /Take (\w+) out/.exec((await first.getAttribute("aria-label"))!)![1]
+  await first.click()
+  await expect(start(page)).toBeDisabled()
+  await expect(page.getByText("Put every player in a team.")).toBeVisible()
+  await slots(page).first().click()
+  // Only the player in no team is offered, and the search narrows it.
+  await expect(sheet(page).getByRole("button")).toHaveCount(1)
+  await sheet(page).getByLabel("Search").fill("zz")
+  await expect(sheet(page).getByText("No match")).toBeVisible()
+  await sheet(page).getByLabel("Search").fill(name.slice(0, 2))
+  await sheet(page).getByRole("button", { name }).click()
+  await expect(start(page)).toBeEnabled()
+
+  // Shuffle pairs everyone again: every slot is still filled.
+  await tap(page, 'button:has-text("Shuffle")')
+  await expect(slots(page)).toHaveCount(0)
+
+  await startTournament(page)
+  // 3 teams on 1 court: one team sits out each round, named as a team.
+  await expect(page.getByText(/Sitting out: \w+ & \w+$/).first()).toBeVisible()
+  while ((await unscored(page).count()) > 0) await score(page, unscored(page).first(), 9)
+  await tap(page, 'button:has-text("Standings")')
+  await expect(standings(page).locator("li")).toHaveCount(3)
+  await expect(standings(page)).toContainText(" & ")
+
+  await finishTournament(page)
+  await expect(sheet(page).getByText(/owe everyone a treat/)).toBeVisible()
+  await sheet(page).getByRole("button", { name: "Share" }).click()
+  await expect.poll(() => sharedFile(page)).toMatchObject({ type: "image/png", start: PNG_START })
+  await sheet(page).getByRole("button", { name: "Close" }).click()
+  await home(page)
+  await expect(page.locator("button", { hasText: "Random six" })).toContainText("🏆")
+  await expect(page.locator("button", { hasText: "Random six" })).toContainText(" & ")
+})
+
+test("picked teams: every slot by hand, and no start with an odd number of players", async ({ page }) => {
+  await fillAmericano(page, { name: "Picked", players: [...SIX.slice(0, 4), "Eve"] })
+  await tap(page, 'button:has-text("Team Americano")')
+  await expect(page.getByText("Add or remove a player. Teams are 2 each.")).toBeVisible()
+
+  // A fifth name goes, and the teams are picked one slot at a time.
+  await tap(page, 'button[aria-label="Remove Eve"]')
+  await tap(page, 'button:has-text("Pick teams")')
+  await expect(slots(page)).toHaveCount(4)
+  for (const name of ["Ann", "Dee", "Ben", "Cal"]) {
+    await slots(page).first().click()
+    await sheet(page).getByRole("button", { name }).click()
+  }
+  await expect(slots(page)).toHaveCount(0)
+  await startTournament(page)
+  await expect(courts(page).first()).toContainText("Ann & Dee")
+  await expect(courts(page).first()).toContainText("Ben & Cal")
+})
+
+test("a team joins and one leaves mid game; a rename keeps the team's points; play again keeps the teams", async ({ page }) => {
+  await newTeamAmericano(page, { name: "Comings", players: EIGHT, courts: 2 })
+  await score(page, unscored(page).first(), 10)
+  await score(page, unscored(page).first(), 10)
+
+  // No single player can be removed: the sheet is about teams.
+  await tap(page, 'button[aria-label="More"]')
+  await expect(sheet(page).getByRole("button", { name: "Add or remove players" })).toHaveCount(0)
+  await page.keyboard.press("Escape")
+
+  await addTeam(page, ["Ivy", "Jo"])
+  await expect(page.getByText("Ivy & Jo are in")).toBeVisible()
+  await expect(rounds(page)).toContainText("Ivy & Jo")
+  // The scored round is kept as it was.
+  await expect(courts(page).nth(0)).toContainText("10")
+  await expect(courts(page).nth(1)).toContainText("10")
+
+  const leaving = (await courts(page).nth(0).innerText()).split("\n").find((line) => line.includes(" & "))!
+  await removeTeam(page, leaving)
+  await expect(unscored(page).filter({ hasText: leaving })).toHaveCount(0)
+  await tap(page, 'button:has-text("Standings")')
+  await expect(standings(page).locator("li", { hasText: leaving })).toContainText("left")
+
+  // Rename a player: the row keeps its points.
+  const row = standings(page).locator("li").first()
+  const points = (await row.innerText()).split("\n").at(-1)!
+  const [old] = (await row.innerText()).split("\n")[1].split(" & ")
+  await tap(page, 'button[aria-label="More"]')
+  await tap(page, 'button:has-text("Edit names")')
+  await sheet(page).locator(`input[value="${old}"]`).fill("Zed")
+  await sheet(page).getByRole("button", { name: "Save names" }).click()
+  await expect(standings(page).locator("li").first()).toContainText("Zed")
+  await expect(standings(page).locator("li").first()).toContainText(points)
+
+  await tap(page, 'button[aria-label="More"]')
+  await tap(page, 'button:has-text("Play again")')
+  await expect(page.getByRole("button", { name: "Team Americano" })).toHaveAttribute("aria-pressed", "true")
+  await expect(page.getByText("Team 4")).toBeVisible()
+  await expect(slots(page)).toHaveCount(0)
+  await expect(start(page)).toBeEnabled()
+})
+
+// Only the stream that brings the online copy is stopped: writes still go out.
+const deaf = (page: Page) =>
+  page.route(/\/Listen\/channel/, (route) => (route.request().method() === "GET" ? new Promise(() => {}) : route.continue()))
+
+test("a broadcast team game: a friend sees teams, an added organiser adds and removes a team", async ({ page, browser }) => {
+  await newTeamAmericano(page, { name: "Teams live", players: EIGHT, courts: 2 })
+  const link = await addScorer(page)
+  const scorer = await newPhone(browser)
+  await scorer.goto(link)
+  await expect(scorer.getByText("You're an organiser.")).toBeVisible()
+  const watcher = await newPhone(browser)
+  await watcher.goto(watchLink(link))
+  await expect(watcher.getByText("Watch only.")).toBeVisible()
+
+  await score(scorer, unscored(scorer).first(), 10)
+  await expect(courts(page).first()).toContainText("10")
+  await tap(watcher, 'button:has-text("Standings")')
+  await expect(standings(watcher).locator("li")).toHaveCount(4)
+  await expect(standings(watcher)).toContainText(" & ")
+
+  await addTeam(scorer, ["Ivy", "Jo"])
+  for (const phone of [page, scorer]) await expect(rounds(phone)).toContainText("Ivy & Jo")
+  await expect(standings(watcher)).toContainText("Ivy & Jo")
+  await removeTeam(scorer, "Ivy & Jo")
+  for (const phone of [page, scorer]) await expect(unscored(phone).filter({ hasText: "Ivy & Jo" })).toHaveCount(0)
+})
+
+test("two organisers adding a team at once: the one who missed the other's is told to try again", async ({ page, browser }) => {
+  await deaf(page)
+  await newTeamAmericano(page, { name: "Both add teams", players: SIX })
+  const link = await addScorer(page)
+  const scorer = await newPhone(browser)
+  await scorer.goto(link)
+  await expect(scorer.getByText("You're an organiser.")).toBeVisible()
+
+  await addTeam(scorer, ["Ivy", "Jo"])
+  await expect(rounds(scorer)).toContainText("Ivy & Jo")
+  // The organiser never heard of Ivy & Jo, so their rounds have no place for them.
+  await addTeam(page, ["Kim", "Lu"])
+  await expect(page.getByText("Not saved. Try again")).toBeVisible()
+
+  await page.unrouteAll({ behavior: "ignoreErrors" })
+  for (const phone of [page, scorer]) {
+    await phone.reload()
+    await expect(rounds(phone)).toContainText("Ivy & Jo")
+    await expect(rounds(phone)).not.toContainText("Kim & Lu")
+  }
+})

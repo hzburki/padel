@@ -12,7 +12,8 @@ export function PickSheet<T extends string>({
   options,
   onPick,
   searchLabel = "Search",
-  emptyLabel = "No match",
+  emptyLabel = "Nothing to pick",
+  noMatchLabel = "No match",
 }: {
   open: boolean
   onClose: () => void
@@ -20,7 +21,8 @@ export function PickSheet<T extends string>({
   options: readonly (readonly [value: T, label: string])[]
   onPick: (value: T) => void
   searchLabel?: string
-  emptyLabel?: string
+  emptyLabel?: string // when there are no options at all
+  noMatchLabel?: string // when the search leaves none
 }) {
   const [query, setQuery] = useState("")
   const close = () => {
@@ -59,7 +61,9 @@ export function PickSheet<T extends string>({
             </button>
           </li>
         ))}
-        {shown.length === 0 && <li className="flex h-14 items-center px-4 text-muted-foreground">{emptyLabel}</li>}
+        {shown.length === 0 && (
+          <li className="flex h-14 items-center px-4 text-muted-foreground">{options.length === 0 ? emptyLabel : noMatchLabel}</li>
+        )}
       </ul>
     </Sheet>
   )
