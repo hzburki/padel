@@ -34,3 +34,6 @@ test-results
 
 # Screenshots made by `npm run shots`: each machine keeps its own
 shots/images
+
+# Specs, plans and task lists from the agent skills: one folder per feature, kept on this machine
+feature

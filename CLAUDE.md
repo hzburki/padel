@@ -208,12 +208,24 @@ chat thumbnail.
 - When a feature is done, update `README.md` for anything a player or developer would notice. Update this
   file only if a rule in it is now wrong or missing.
 
+## Feature files
+
+The agent skills (spec, plan, build…) write their files per feature, in `feature/<name>/` (gitignored), not in
+`SPEC.md` or `tasks/`:
+
+- `feature/<name>/spec.md`, `plan.md`, `todo.md`, and anything else the skill makes for that feature.
+- `<name>` is the feature in kebab case, e.g. `feature/team-americano/`. A new feature gets a new folder.
+- **In a new session, keep using the same folder.** Before starting, look in `feature/` for one that matches the
+  task. If there is one, read its files and carry on in them: tick tasks in its `todo.md`, change its `spec.md`
+  or `plan.md` there. Never start a second folder or a root `SPEC.md` for a feature that has one.
+- If you can't tell which feature the task belongs to, ask.
+
 ## Delivering work
 
 The user wants to understand every change.
 
-- Never commit and never make a branch. The user reviews and commits. Leave the work uncommitted on the
-  current branch.
+- Never make a branch. Ask before every commit or push, unless the user has told you to do it yourself
+  for that task. Otherwise leave the work uncommitted on the current branch.
 - One slice at a time: one thing to try in the app, or one pure module with its tests. Finish it, post the
   brief, then start the next.
 - Keep each slice to one idea. A rename, a reformat, a refactor and a feature are four slices. Don't
