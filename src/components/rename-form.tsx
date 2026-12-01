@@ -47,6 +47,12 @@ export function RenameForm({
       <div className="space-y-2">
         {playerNames.map((n, i) => (
           <div key={tournament.players[i].id}>
+            {/* In a Team Americano the partners sit under their team's number. */}
+            {tournament.players[i].team !== undefined && tournament.players[i].team !== tournament.players[i - 1]?.team && (
+              <p className={`mb-2 px-1 text-sm font-semibold text-muted-foreground ${i > 0 ? "mt-4" : ""}`}>
+                Team {tournament.players[i].team}
+              </p>
+            )}
             <Input
               value={n}
               disabled={locked}

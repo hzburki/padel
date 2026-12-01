@@ -14,9 +14,11 @@ import { playerNames, rowNames, shownPlacesMoved, shownStandings, winners } from
 import { randomId } from "@/lib/ids"
 import {
   addPlayer,
+  addTeam,
   cleanPlayerName,
   isTeamGame,
   removePlayer,
+  removeTeam,
   previousSetup,
   renameTournament,
   scoresMadeAgain,
@@ -34,7 +36,7 @@ import { LiveBadge } from "@/components/live-badge"
 import { Menu, MenuItem } from "@/components/ui/menu"
 import { NewBadge } from "@/components/new-badge"
 import { useOnline } from "@/components/online"
-import { PlayersForm } from "@/components/players-form"
+import { PlayersForm, TeamsForm } from "@/components/players-form"
 import { RenameForm } from "@/components/rename-form"
 import { RoundsList } from "@/components/rounds-list"
 import { ScalingSheet } from "@/components/scaling-sheet"
@@ -161,6 +163,17 @@ export function TournamentScreen({ id, watch = false, scoreKey }: { id: string; 
   const leave = (playerId: PlayerId, howLong: HowLong, scaleUp: boolean) => {
     setConfirm(null)
     update((t) => removePlayer(t, playerId, howLong, scaleUp))
+  }
+
+  const addTeamOf = (names: [string, string], howLong: HowLong) => {
+    setConfirm(null)
+    update((t) => addTeam(t, names, howLong, { newId: randomId }))
+    setToast({ text: `${names.map(cleanPlayerName).join(" & ")} are in` })
+  }
+
+  const leaveTeam = (team: number, howLong: HowLong, scaleUp: boolean) => {
+    setConfirm(null)
+    update((t) => removeTeam(t, team, howLong, scaleUp))
   }
 
   const playAgain = () => {
@@ -296,7 +309,7 @@ export function TournamentScreen({ id, watch = false, scoreKey }: { id: string; 
               {!tournament.finished && (
                 <MenuItem
                   icon={Users}
-                  label="Add or remove players"
+                  label={isTeamGame(tournament) ? "Add or remove teams" : "Add or remove players"}
                   offline={offline}
                   badge={<NewBadge until="2026-10-30" />}
                   onClick={() => setConfirm("players")}
@@ -344,7 +357,12 @@ export function TournamentScreen({ id, watch = false, scoreKey }: { id: string; 
       </Sheet>
 
       <Sheet open={confirm === "players"} onClose={() => setConfirm(null)}>
-        {confirm === "players" && <PlayersForm tournament={tournament} onAdd={add} onRemove={leave} />}
+        {confirm === "players" &&
+          (isTeamGame(tournament) ? (
+            <TeamsForm tournament={tournament} onAdd={addTeamOf} onRemove={leaveTeam} />
+          ) : (
+            <PlayersForm tournament={tournament} onAdd={add} onRemove={leave} />
+          ))}
       </Sheet>
 
       {/* With every match scored there's nothing left to keep playing. */}

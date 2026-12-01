@@ -4,12 +4,17 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import {
   addPlayerProblems,
+  addTeamProblems,
   cannotChangePlayers,
   cleanPlayerName,
   MIN_PLAYERS,
   removePlayerProblems,
+  removeTeamProblems,
   roundsLeftAfterAdd,
+  roundsLeftAfterAddTeam,
   roundsLeftAfterRemove,
+  roundsLeftAfterRemoveTeam,
+  teamNames,
   type HowLong,
 } from "@/lib/tournament"
 import type { Player, PlayerId, Tournament } from "@/lib/types"
@@ -35,10 +40,11 @@ export function PlayersForm({
   if (leaving) {
     return (
       <RemoveStep
-        tournament={tournament}
-        player={leaving}
+        name={leaving.name}
+        problems={removePlayerProblems(tournament)}
+        roundsLeft={(h) => roundsLeftAfterRemove(tournament, leaving.id, h)}
         onCancel={() => setLeaving(null)}
-        onRemove={onRemove}
+        onRemove={(h, scaleUp) => onRemove(leaving.id, h, scaleUp)}
       />
     )
   }
@@ -133,25 +139,151 @@ export function PlayersForm({
   )
 }
 
-// Asks how long to play on and how the leaver's points count, then removes.
-function RemoveStep({
+// The teams of a running Team Americano, shown in a sheet in place of the
+// players: players come and go two at a time. Remove on each team still in,
+// two fields to add one.
+export function TeamsForm({
   tournament,
-  player,
-  onCancel,
+  onAdd,
   onRemove,
 }: {
   tournament: Tournament
-  player: Player
+  onAdd: (names: [string, string], howLong: HowLong) => void
+  onRemove: (team: number, howLong: HowLong, scaleUp: boolean) => void
+}) {
+  const [names, setNames] = useState<[string, string]>(["", ""])
+  const [howLong, setHowLong] = useState<HowLong>("sameMatches")
+  const [leaving, setLeaving] = useState<number | null>(null)
+  const stop = cannotChangePlayers(tournament)
+  const nameOf = teamNames(tournament.players)
+  // Each team once, in the order of the player list, with whether it left.
+  const teams = [...new Map(tournament.players.map((p) => [p.team!, p.left !== undefined])).entries()]
+
+  if (leaving !== null) {
+    return (
+      <RemoveStep
+        name={nameOf.get(leaving) ?? ""}
+        problems={removeTeamProblems(tournament)}
+        roundsLeft={(h) => roundsLeftAfterRemoveTeam(tournament, leaving, h)}
+        onCancel={() => setLeaving(null)}
+        onRemove={(h, scaleUp) => onRemove(leaving, h, scaleUp)}
+      />
+    )
+  }
+
+  const typed = names.some((n) => n.trim() !== "")
+  const problems = addTeamProblems(tournament, names)
+  // Remove is not offered once only 2 teams are left.
+  const canRemove = !stop && teams.filter(([, left]) => !left).length > 2
+
+  return (
+    <form
+      data-fits
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (problems.length === 0) onAdd(names, howLong)
+      }}
+    >
+      <p className="text-2xl type-display">Teams</p>
+      {!stop && (
+        <p className="mt-1 text-muted-foreground">
+          {canRemove ? (
+            <>
+              Add a team below, or tap <UserMinus aria-label="remove" className="inline size-4.5 align-[-3px] text-destructive" /> to
+              remove one.
+            </>
+          ) : (
+            "Add a team below."
+          )}
+        </p>
+      )}
+
+      <ul className="mt-4 divide-y overflow-hidden rounded-3xl border-[1.5px] bg-card">
+        {teams.map(([team, left]) => (
+          <li key={team} className="flex min-h-13 items-center gap-2 pl-4 font-medium">
+            <span className={`truncate ${left ? "text-muted-foreground" : ""}`}>{nameOf.get(team)}</span>
+            {left && <LeftBadge />}
+            {!left && canRemove && (
+              <button
+                type="button"
+                aria-label={`Remove ${nameOf.get(team)}`}
+                onClick={() => setLeaving(team)}
+                className="ml-auto flex size-13 shrink-0 items-center justify-center text-destructive active:bg-muted"
+              >
+                <UserMinus className="size-5" />
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+
+      {stop ? (
+        <p className="mt-4 text-center text-sm text-muted-foreground">{stop}</p>
+      ) : (
+        <>
+          <p className="mt-5 mb-2 px-1 text-sm font-semibold text-muted-foreground">Add a team</p>
+          <div className="grid grid-cols-2 gap-2">
+            {names.map((n, i) => (
+              <Input
+                key={i}
+                value={n}
+                placeholder={i === 0 ? "Name" : "Partner"}
+                aria-label={i === 0 ? "New team, first player" : "New team, partner"}
+                onChange={(e) => setNames((all) => all.map((x, j) => (j === i ? e.target.value : x)) as [string, string])}
+                autoCapitalize="words"
+                enterKeyHint={i === 0 ? "next" : "done"}
+              />
+            ))}
+          </div>
+          {typed && problems.length > 0 && (
+            <p role="alert" className="mt-1.5 px-1 text-sm font-medium text-destructive">
+              {problems[0]}
+            </p>
+          )}
+
+          {typed && (
+            <Choice
+              question="How long to play?"
+              value={howLong}
+              onChange={setHowLong}
+              options={[
+                { value: "sameTime", label: "Same time", rounds: roundsLeftAfterAddTeam(tournament, "sameTime") },
+                { value: "sameMatches", label: "Same matches", rounds: roundsLeftAfterAddTeam(tournament, "sameMatches") },
+              ]}
+            />
+          )}
+
+          <Button type="submit" size="lg" className="mt-4" disabled={problems.length > 0}>
+            <UserPlus className="size-5" />
+            {problems.length === 0 ? `Add ${names.map(cleanPlayerName).join(" & ")}` : "Add"}
+          </Button>
+        </>
+      )}
+    </form>
+  )
+}
+
+// Asks how long to play on and how the leaver's points count, then removes
+// the player or team called `name`.
+function RemoveStep({
+  name,
+  problems,
+  roundsLeft,
+  onCancel,
+  onRemove,
+}: {
+  name: string
+  problems: string[]
+  roundsLeft: (howLong: HowLong) => number
   onCancel: () => void
-  onRemove: (id: PlayerId, howLong: HowLong, scaleUp: boolean) => void
+  onRemove: (howLong: HowLong, scaleUp: boolean) => void
 }) {
   const [howLong, setHowLong] = useState<HowLong>("sameMatches")
   const [scaleUp, setScaleUp] = useState(true)
-  const problems = removePlayerProblems(tournament)
 
   return (
     <div>
-      <p className="text-2xl type-display">Remove {player.name}?</p>
+      <p className="text-2xl type-display">Remove {name}?</p>
       <p className="mt-1 text-muted-foreground">Their scores stay. Back later? They start from 0.</p>
 
       {problems.length > 0 ? (
@@ -165,12 +297,8 @@ function RemoveStep({
             value={howLong}
             onChange={setHowLong}
             options={[
-              { value: "sameTime", label: "Same time", rounds: roundsLeftAfterRemove(tournament, player.id, "sameTime") },
-              {
-                value: "sameMatches",
-                label: "Same matches",
-                rounds: roundsLeftAfterRemove(tournament, player.id, "sameMatches"),
-              },
+              { value: "sameTime", label: "Same time", rounds: roundsLeft("sameTime") },
+              { value: "sameMatches", label: "Same matches", rounds: roundsLeft("sameMatches") },
             ]}
           />
           <Choice
@@ -194,7 +322,7 @@ function RemoveStep({
           size="lg"
           className="px-3"
           disabled={problems.length > 0}
-          onClick={() => onRemove(player.id, howLong, scaleUp)}
+          onClick={() => onRemove(howLong, scaleUp)}
         >
           Remove
         </Button>
