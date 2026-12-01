@@ -10,6 +10,7 @@ import {
   currentRoundIndex,
   defaultGameName,
   firstOpenRound,
+  isTeamGame,
   maxCourts,
   previousSetup,
   removePlayer,
@@ -140,12 +141,24 @@ describe("repeatedNames", () => {
   })
 })
 
+describe("isTeamGame", () => {
+  const t = createTournament(valid, { now: 1000, newId: counter() })
+
+  it("is a team game when its players have teams", () => {
+    expect(isTeamGame({ ...t, players: t.players.map((p, i) => ({ ...p, team: Math.floor(i / 2) + 1 })) })).toBe(true)
+  })
+
+  it("is not a team game when no player has a team", () => {
+    expect(isTeamGame(t)).toBe(false)
+  })
+})
+
 describe("createTournament", () => {
   const t = createTournament(valid, { now: 1000, newId: counter() })
 
-  it("stores the setup as a version 3 americano tournament that isn't finished", () => {
+  it("stores the setup as a version 4 americano tournament that isn't finished", () => {
     expect(t).toMatchObject({
-      version: 3,
+      version: 4,
       kind: "americano",
       name: "Friday padel",
       createdAt: 1000,

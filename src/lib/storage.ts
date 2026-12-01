@@ -1,6 +1,6 @@
 import type { SavedEvent } from "./types"
 
-export const CURRENT_VERSION = 3
+export const CURRENT_VERSION = 4
 
 // Bring a tournament or match read from storage up to the current shape.
 // Each version adds one step here (v1 → v2, v2 → v3, …) so old saves keep
@@ -21,7 +21,10 @@ export function migrate(raw: unknown): SavedEvent {
   const v2 = version === 1 ? { ...raw, version: 2, kind: "americano" } : raw
   // v2 → v3: players can join and leave a running Americano. Nobody saved
   // before had joined or left, so only the number changes.
-  const record = version <= 2 ? { ...v2, version: 3 } : v2
+  const v3 = version <= 2 ? { ...v2, version: 3 } : v2
+  // v3 → v4: a player can be in a team (Team Americano). Nobody saved before
+  // was in one, so only the number changes.
+  const record = version <= 3 ? { ...v3, version: 4 } : v3
 
   const { kind } = record as { kind?: unknown }
   if (kind !== "americano" && kind !== "match") {

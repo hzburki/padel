@@ -87,6 +87,9 @@ export function repeatedNames(names: string[]): Set<number> {
   return repeated
 }
 
+// A Team Americano: its players have teams. Nothing else marks it.
+export const isTeamGame = (tournament: Tournament) => tournament.players.some((p) => p.team !== undefined)
+
 export interface CreateDeps {
   now: number
   newId: () => string
@@ -98,7 +101,7 @@ export interface CreateDeps {
 export function createTournament(input: SetupInput, { now, newId, rng }: CreateDeps): Tournament {
   const players = cleanPlayerNames(input.playerNames).map((name) => ({ id: newId(), name }))
   return {
-    version: 3,
+    version: 4,
     kind: "americano",
     id: newId(),
     name: input.name.trim(),

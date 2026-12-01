@@ -98,6 +98,21 @@ describe("the online copy of an Americano", () => {
     expect(players.id10).toEqual({ name: "Ivy", order: 8, joinedAt: 1 })
   })
 
+  it("comes back the same with every player in a team", () => {
+    const t = tournament()
+    const teams = { ...t, players: t.players.map((p, i) => ({ ...p, team: Math.floor(i / 2) + 1 })) }
+    expect(fromGame(teams.id, toOnline(teams))).toEqual(teams)
+  })
+
+  it("keeps each player's team in their entry, and none for a player in no team", () => {
+    const t = tournament()
+    const { players } = toOnline({ ...t, players: t.players.map((p, i) => (i < 2 ? { ...p, team: 1 } : p)) }) as {
+      players: Record<string, object>
+    }
+    expect(players.id1).toEqual({ name: "Ana", order: 0, team: 1 })
+    expect(players.id3).toEqual({ name: "Cai", order: 2 })
+  })
+
   it("keeps the schedule without the scores", () => {
     const { rounds } = toOnline(setScore(tournament(), 0, 1, { a: 9, b: 7 })) as { rounds: { matches: object[] }[] }
     expect(Object.keys(rounds[0].matches[0])).toEqual(["court", "teamA", "teamB"])
