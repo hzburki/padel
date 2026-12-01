@@ -1,6 +1,6 @@
 import { gcd } from "./americano"
 import { courtsInPlay, pickBench, shuffle, type Rng } from "./bench"
-import type { Match, Round, Team } from "./types"
+import type { Match, PlayerId, Round, Team } from "./types"
 
 // Team Americano: fixed pairs, and only the opponents change. A court holds
 // 2 teams. The rounds store player pairs, as in Americano, so scoring works
@@ -21,13 +21,29 @@ export function suggestedTeamRounds(teamCount: number, courts: number): number {
 // the teams with the most games (pickBench), then pairs the rest so that
 // teams meet each other as evenly as possible. Results never change it.
 export function generateTeamSchedule(teams: Team[], courts: number, roundCount: number, rng: Rng = Math.random): Round[] {
+  return continueTeamSchedule([], teams, new Map(), courts, roundCount, rng)
+}
+
+// The rounds to play after `kept`, made with the same rules for the teams
+// still in. Meetings in the kept rounds count as already played.
+// `startGames` is what each player counts as having so far (gamesCounted in
+// bench.ts); a team counts as what its first player has. Returns only the
+// new rounds.
+export function continueTeamSchedule(
+  kept: Round[],
+  teams: Team[],
+  startGames: Map<PlayerId, number>,
+  courts: number,
+  roundCount: number,
+  rng: Rng = Math.random,
+): Round[] {
   // Many full attempts with different random choices; keep the fairest. A
   // round can paint the later ones into a corner, and a schedule is small.
   let best: Round[] = []
   let bestCost = Infinity
   for (let attempt = 0; attempt < 30; attempt++) {
-    const rounds = buildSchedule(teams, courts, roundCount, rng)
-    const cost = meetingCost(rounds)
+    const rounds = buildSchedule(kept, teams, startGames, courts, roundCount, rng)
+    const cost = meetingCost([...kept, ...rounds])
     if (cost < bestCost) {
       best = rounds
       bestCost = cost
@@ -41,10 +57,17 @@ type Meetings = Map<string, number>
 const key = (x: number, y: number) => (x < y ? `${x}|${y}` : `${y}|${x}`)
 const met = (meetings: Meetings, x: number, y: number) => meetings.get(key(x, y)) ?? 0
 
-function buildSchedule(teams: Team[], courts: number, roundCount: number, rng: Rng): Round[] {
+function buildSchedule(
+  kept: Round[],
+  teams: Team[],
+  startGames: Map<PlayerId, number>,
+  courts: number,
+  roundCount: number,
+  rng: Rng,
+): Round[] {
   const ids = teams.map((_, i) => String(i))
-  const games = new Map(ids.map((id) => [id, 0]))
-  const meetings: Meetings = new Map()
+  const games = new Map(teams.map((team, i) => [String(i), startGames.get(team[0]) ?? 0]))
+  const meetings = keptMeetings(kept, teams)
   const rounds: Round[] = []
 
   for (let r = 0; r < roundCount; r++) {
@@ -60,6 +83,21 @@ function buildSchedule(teams: Team[], courts: number, roundCount: number, rng: R
     rounds.push({ matches, benched: benched.flatMap((id) => teams[Number(id)]) })
   }
   return rounds
+}
+
+// How often the teams still in met in the kept rounds, by their place in
+// `teams`. Teams no longer in are left out.
+function keptMeetings(kept: Round[], teams: Team[]): Meetings {
+  const place = new Map(teams.flatMap((team, i) => team.map((id) => [id, i] as const)))
+  const meetings: Meetings = new Map()
+  for (const { matches } of kept) {
+    for (const { teamA, teamB } of matches) {
+      const a = place.get(teamA[0])
+      const b = place.get(teamB[0])
+      if (a !== undefined && b !== undefined) meetings.set(key(a, b), met(meetings, a, b) + 1)
+    }
+  }
+  return meetings
 }
 
 // Who sits out and who plays whom in one round. Which of the teams tied on

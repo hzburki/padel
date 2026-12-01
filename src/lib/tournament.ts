@@ -1,8 +1,8 @@
 import { continueSchedule, generateSchedule, sameMatchesRounds } from "./americano"
 import { courtsInPlay, gamesCounted, shuffle, type Rng } from "./bench"
-import { generateTeamSchedule } from "./team-schedule"
+import { continueTeamSchedule, generateTeamSchedule } from "./team-schedule"
 import { isValidTarget, MAX_TARGET, MIN_TARGET } from "./scoring"
-import type { Player, PlayerId, SavedEvent, Score, ScoringMode, Tournament } from "./types"
+import type { Player, PlayerId, SavedEvent, Score, ScoringMode, Team, Tournament } from "./types"
 
 export const MIN_PLAYERS = 4
 export const MAX_ROUNDS = 99
@@ -303,6 +303,15 @@ export function firstOpenRound(tournament: Tournament): number {
 
 const stillIn = (players: Player[]) => players.filter((p) => !p.left)
 
+// The teams still in, each as its two players, in the order of the list.
+function teamsStillIn(players: Player[]): Team[] {
+  const byTeam = new Map<number, PlayerId[]>()
+  for (const { id, team } of stillIn(players)) {
+    if (team !== undefined) byTeam.set(team, [...(byTeam.get(team) ?? []), id])
+  }
+  return [...byTeam.values()] as Team[]
+}
+
 // How many rounds are left after the change to `players` (the whole new
 // list, players who left included).
 function roundsLeft(tournament: Tournament, players: Player[], howLong: HowLong): number {
@@ -321,18 +330,22 @@ function roundsLeft(tournament: Tournament, players: Player[], howLong: HowLong)
 }
 
 // The tournament with the new player list and every round after the kept
-// ones made again, for the players still in.
+// ones made again, for the players (or teams) still in.
 function rebuild(tournament: Tournament, players: Player[], howLong: HowLong, rng?: Rng): Tournament {
   const from = firstOpenRound(tournament)
   const kept = tournament.rounds.slice(0, from)
-  const rounds = continueSchedule(
-    kept,
-    stillIn(players).map((p) => p.id),
-    gamesCounted(players, kept),
-    tournament.courts,
-    roundsLeft(tournament, players, howLong),
-    rng,
-  )
+  const games = gamesCounted(players, kept)
+  const count = roundsLeft(tournament, players, howLong)
+  const rounds = isTeamGame({ players })
+    ? continueTeamSchedule(kept, teamsStillIn(players), games, tournament.courts, count, rng)
+    : continueSchedule(
+        kept,
+        stillIn(players).map((p) => p.id),
+        games,
+        tournament.courts,
+        count,
+        rng,
+      )
   return { ...tournament, players, rounds: [...kept, ...rounds] }
 }
 
@@ -381,6 +394,8 @@ export function addPlayer(
 export function removePlayerProblems(tournament: Tournament): string[] {
   const stop = cannotChangePlayers(tournament)
   if (stop) return [stop]
+  // Partners come and go together (removeTeam).
+  if (isTeamGame(tournament)) return ["Remove the whole team."]
   if (stillIn(tournament.players).length <= MIN_PLAYERS) return [`At least ${MIN_PLAYERS} players must stay in.`]
   return []
 }
@@ -432,6 +447,95 @@ export function removePlayer(
   rng?: Rng,
 ): Tournament {
   return rebuild(withoutLeaverInKeptRounds(tournament, id, rng), withLeaver(tournament, id, scaleUp), howLong, rng)
+}
+
+// What stops a team from being added, worded for the organiser.
+export function addTeamProblems(tournament: Tournament, names: [string, string]): string[] {
+  const stop = cannotChangePlayers(tournament)
+  if (stop) return [stop]
+  const [a, b] = names.map(cleanPlayerName)
+  if (a === "" || b === "") return ["Type both names."]
+  if (a.toLowerCase() === b.toLowerCase()) return ["Give the two players different names."]
+  // Players who left can come back under the same names, as a new team.
+  const taken = [a, b].find((n) => stillIn(tournament.players).some((p) => p.name.toLowerCase() === n.toLowerCase()))
+  if (taken) return [`${taken} is taken in this tournament. Pick another name.`]
+  return []
+}
+
+// The two players of a new team. It takes the number after the highest so
+// far, never a removed team's, so its rows and scores never mix with theirs.
+function newTeam(tournament: Tournament, ids: [PlayerId, PlayerId], names: [string, string]): Player[] {
+  const team = Math.max(0, ...tournament.players.map((p) => p.team ?? 0)) + 1
+  return ids.map((id, i) => ({ ...newPlayer(tournament, id, names[i]), team }))
+}
+
+// Rounds left after adding a team, for the organiser to see before confirming.
+export function roundsLeftAfterAddTeam(tournament: Tournament, howLong: HowLong): number {
+  return roundsLeft(tournament, [...tournament.players, ...newTeam(tournament, ["?1", "?2"], ["", ""])], howLong)
+}
+
+// A copy with one more team, which plays from the round after the last one
+// with a score. The rounds up to it are kept; the rest are made again.
+// Call only once addTeamProblems() is empty.
+export function addTeam(
+  tournament: Tournament,
+  names: [string, string],
+  howLong: HowLong,
+  { newId, rng }: { newId: () => string; rng?: Rng },
+): Tournament {
+  return rebuild(tournament, [...tournament.players, ...newTeam(tournament, [newId(), newId()], names)], howLong, rng)
+}
+
+// What stops a team from being removed, worded for the organiser.
+export function removeTeamProblems(tournament: Tournament): string[] {
+  const stop = cannotChangePlayers(tournament)
+  if (stop) return [stop]
+  if (teamsStillIn(tournament.players).length <= 2) return ["At least 2 teams must stay in."]
+  return []
+}
+
+function withTeamLeft(tournament: Tournament, team: number, scaleUp: boolean): Player[] {
+  return tournament.players.map((p) => (p.team === team ? { ...p, left: { scaleUp } } : p))
+}
+
+// The leaving team taken out of any unscored match in the kept rounds (the
+// partly scored one). The team sitting out with the fewest games takes its
+// place, ties picked at random, so the other team keeps its match. With no
+// team sitting out, the match is dropped and the other team sits out.
+function withoutTeamInKeptRounds(tournament: Tournament, team: number, rng: Rng = Math.random): Tournament {
+  const from = firstOpenRound(tournament)
+  const teamOf = new Map(tournament.players.map((p) => [p.id, p.team]))
+  const leaving = (pair: Team) => teamOf.get(pair[0]) === team
+  const rounds = tournament.rounds.map((round, r) => {
+    const match = round.matches.find((m) => m.score === null && (leaving(m.teamA) || leaving(m.teamB)))
+    if (r >= from || !match) return round
+    const staying = leaving(match.teamA) ? match.teamB : match.teamA
+    const games = gamesCounted(tournament.players, tournament.rounds.slice(0, r))
+    const sitting = teamsStillIn(tournament.players).filter(([id]) => round.benched.includes(id))
+    const sub = shuffle(sitting, rng).sort(([x], [y]) => (games.get(x) ?? 0) - (games.get(y) ?? 0))[0]
+    if (sub === undefined) {
+      return { matches: round.matches.filter((m) => m !== match), benched: [...round.benched, ...staying] }
+    }
+    const swap = (pair: Team) => (leaving(pair) ? sub : pair)
+    return {
+      matches: round.matches.map((m) => (m === match ? { ...m, teamA: swap(m.teamA), teamB: swap(m.teamB) } : m)),
+      benched: round.benched.filter((id) => !sub.includes(id)),
+    }
+  })
+  return { ...tournament, rounds }
+}
+
+// Rounds left after removing a team, for the organiser to see before confirming.
+export function roundsLeftAfterRemoveTeam(tournament: Tournament, team: number, howLong: HowLong): number {
+  return roundsLeft(withoutTeamInKeptRounds(tournament, team), withTeamLeft(tournament, team, true), howLong)
+}
+
+// A copy where both players of a team have left: their scored games stay
+// and they play no more. The rounds up to the last one with a score are
+// kept, with another team in their unscored match there; the rest are made
+// again without them. Call only once removeTeamProblems() is empty.
+export function removeTeam(tournament: Tournament, team: number, howLong: HowLong, scaleUp: boolean, rng?: Rng): Tournament {
+  return rebuild(withoutTeamInKeptRounds(tournament, team, rng), withTeamLeft(tournament, team, scaleUp), howLong, rng)
 }
 
 // How many of `before`'s scores are gone in `after` because their match was

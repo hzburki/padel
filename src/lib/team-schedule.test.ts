@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import type { Rng } from "./bench"
-import { generateTeamSchedule, suggestedTeamRounds } from "./team-schedule"
+import { continueTeamSchedule, generateTeamSchedule, suggestedTeamRounds } from "./team-schedule"
 import type { Round, Team } from "./types"
 
 // Teams of players p1 & p2, p3 & p4, …
@@ -143,5 +143,36 @@ describe("generateTeamSchedule", () => {
     const rounds = generateTeamSchedule(teamsOf(4), 1, 5, seededRng(0))
     expect(rounds).toHaveLength(5)
     expect(rounds.every((r) => r.matches.every((m) => m.score === null))).toBe(true)
+  })
+})
+
+describe("continueTeamSchedule", () => {
+  it("counts the meetings in the kept rounds as already played", () => {
+    const teams = teamsOf(4)
+    const kept = generateTeamSchedule(teams, 2, 1, seededRng(1))
+    for (let seed = 0; seed < 10; seed++) {
+      const rest = continueTeamSchedule(kept, teams, new Map(), 2, 2, seededRng(seed))
+      const met = meetings([...kept, ...rest])
+      expect(met.size).toBe(6)
+      expect([...met.values()].every((n) => n === 1)).toBe(true)
+    }
+  })
+
+  it("sits out first the teams that count as having the most games", () => {
+    const teams = teamsOf(3)
+    // Team p1 & p2 counts as 2 games, the others as 1: it sits out.
+    const games = new Map([
+      ["p1", 2],
+      ["p3", 1],
+      ["p5", 1],
+    ])
+    const [round] = continueTeamSchedule([], teams, games, 1, 1, seededRng(0))
+    expect(round.benched).toEqual(["p1", "p2"])
+  })
+
+  it("makes only the new rounds, for the teams given", () => {
+    const rest = continueTeamSchedule(generateTeamSchedule(teamsOf(5), 2, 2, seededRng(0)), teamsOf(4), new Map(), 2, 3, seededRng(0))
+    expect(rest).toHaveLength(3)
+    expect(rest.flatMap((r) => r.matches.flatMap((m) => [...m.teamA, ...m.teamB]))).not.toContain("p9")
   })
 })
