@@ -1,6 +1,6 @@
 import { Pencil } from "lucide-react"
 import { useEffect, useRef } from "react"
-import { currentRoundIndex } from "@/lib/tournament"
+import { currentRoundIndex, sittingOut } from "@/lib/tournament"
 import type { Match, PlayerId, Tournament } from "@/lib/types"
 import { LiveBadge } from "./live-badge"
 
@@ -11,7 +11,6 @@ export function RoundsList({
   locked,
   disabled,
   live,
-  nameOf,
   team,
   onEdit,
 }: {
@@ -19,7 +18,6 @@ export function RoundsList({
   live: boolean // scores are still being sent: the round being played says so
   locked: boolean // finished or being watched: scores are read-only
   disabled: boolean // scored online, with no connection: greyed out until it is back
-  nameOf: Map<PlayerId, string>
   team: (ids: PlayerId[]) => string
   onEdit: (round: number, court: number) => void
 }) {
@@ -63,7 +61,7 @@ export function RoundsList({
               ))}
               {round.benched.length > 0 && (
                 <p className="px-4 py-2.5 text-sm text-muted-foreground">
-                  Sitting out: {round.benched.map((i) => nameOf.get(i)).join(", ")}
+                  Sitting out: {sittingOut(round.benched, tournament.players).join(", ")}
                 </p>
               )}
             </div>

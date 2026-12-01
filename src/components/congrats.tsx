@@ -5,17 +5,19 @@ import { joinNames } from "@/lib/standings"
 // Shown once, right after a tournament is finished.
 export function Congrats({
   winnerNames,
+  teams = false,
   onShare,
   canShare,
   onClose,
 }: {
   winnerNames: string[] // more than one on a shared first place
+  teams?: boolean // a Team Americano: each winner is two players
   onShare: () => void
   canShare: boolean // the share image is ready
   onClose: () => void
 }) {
   const names = joinNames(winnerNames)
-  const owe = winnerNames.length > 1 ? "owe" : "owes"
+  const owe = winnerNames.length > 1 || teams ? "owe" : "owes"
 
   return (
     <div className="relative overflow-hidden text-center">

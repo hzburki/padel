@@ -1,4 +1,5 @@
-import { formatDiff, formatPoints, playerNames, winners, type StandingRow } from "@/lib/standings"
+import { formatDiff, formatPoints, rowNames, winners, type StandingRow } from "@/lib/standings"
+import { isTeamGame } from "@/lib/tournament"
 import type { Tournament } from "@/lib/types"
 
 // The shareable result image: a fixed 4:5 card (fits WhatsApp and feeds),
@@ -73,7 +74,7 @@ export async function renderShareCard(
   canvas.width = W
   canvas.height = H
   const ctx = canvas.getContext("2d")!
-  const nameOf = playerNames(tournament.players)
+  const nameOf = rowNames(tournament.players)
 
   ctx.fillStyle = BLUE
   ctx.fillRect(0, 0, W, H)
@@ -88,7 +89,8 @@ export async function renderShareCard(
   ctx.font = body(32)
   const date = new Date(tournament.createdAt).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" })
   const mode = tournament.scoringMode === "total" ? `${tournament.target} points per game` : `first to ${tournament.target}`
-  ctx.fillText(`${date}, ${tournament.players.length} players, ${mode}`, PAD, 196)
+  const who = isTeamGame(tournament) ? `${tournament.players.length / 2} teams` : `${tournament.players.length} players`
+  ctx.fillText(`${date}, ${who}, ${mode}`, PAD, 196)
 
   // The winner: a ball-yellow panel, the one loud thing on the card
   let y = TOP

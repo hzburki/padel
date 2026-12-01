@@ -10,11 +10,12 @@ import {
   isOrganiser,
   scoreLockOn,
 } from "@/lib/live"
-import { computeStandings, finalStandings, keptAsScored, placesMovedByScaling, playerNames, winners } from "@/lib/standings"
+import { playerNames, rowNames, shownPlacesMoved, shownStandings, winners } from "@/lib/standings"
 import { randomId } from "@/lib/ids"
 import {
   addPlayer,
   cleanPlayerName,
+  isTeamGame,
   removePlayer,
   previousSetup,
   renameTournament,
@@ -53,9 +54,9 @@ type Editing = { round: number; court: number }
 const madeAgain = (before: Tournament, after: Tournament): ToastMessage | null =>
   scoresMadeAgain(before, after) > 0 ? { text: "That match was made again. Score it again.", failed: true } : null
 
-// The result image: every player, and the top three for the screen.
+// The result image: every player (or team), and the top three for the screen.
 const renderImages = (t: Tournament) => {
-  const rows = finalStandings(t)
+  const rows = shownStandings(t, { final: true })
   return Promise.all([renderShareCard(t, rows), renderShareCard(t, rows, { podiumOnly: true })])
 }
 
@@ -126,12 +127,12 @@ export function TournamentScreen({ id, watch = false, scoreKey }: { id: string; 
   const offline = lock === "offline"
   // Scores are still being sent. Once finished, nothing changes any more.
   const showLive = live && !tournament.finished
-  const playerIds = tournament.players.map((p) => p.id)
   const final = tournament.finished || unscored === 0
-  const notScaled = keptAsScored(tournament.players)
-  const standings = computeStandings(playerIds, tournament.rounds, { final, notScaled })
+  const standings = shownStandings(tournament, { final })
+  // A row's name: a player's, or in a Team Americano the team's.
+  const rowNameOf = rowNames(tournament.players)
   // Who the scaling for fewer games moved up or down; nobody before the end.
-  const moved = final ? placesMovedByScaling(playerIds, tournament.rounds, notScaled) : undefined
+  const moved = final ? shownPlacesMoved(tournament) : undefined
   // Not everyone has played the same number of games, or might not have by
   // the end: worth explaining how that is evened out.
   const unevenGames = unscored > 0 || new Set(standings.map((r) => r.played)).size > 1
@@ -211,7 +212,6 @@ export function TournamentScreen({ id, watch = false, scoreKey }: { id: string; 
           locked={tournament.finished || lock === "watch"}
           disabled={offline}
           live={showLive}
-          nameOf={nameOf}
           team={team}
           onEdit={(round, court) => {
             setEditing({ round, court })
@@ -260,7 +260,8 @@ export function TournamentScreen({ id, watch = false, scoreKey }: { id: string; 
             {showLive && <LiveBadge />}
             <StandingsTable
               rows={standings}
-              nameOf={nameOf}
+              nameOf={rowNameOf}
+              teams={isTeamGame(tournament)}
               moved={moved}
               left={new Set(tournament.players.filter((p) => p.left).map((p) => p.id))}
             />
@@ -364,7 +365,8 @@ export function TournamentScreen({ id, watch = false, scoreKey }: { id: string; 
 
       <Sheet open={confirm === "congrats"} onClose={() => setConfirm(null)}>
         <Congrats
-          winnerNames={winners(standings).map((id) => nameOf.get(id) ?? "")}
+          winnerNames={winners(standings).map((id) => rowNameOf.get(id) ?? "")}
+          teams={isTeamGame(tournament)}
           canShare={image !== null}
           onShare={share}
           onClose={() => setConfirm(null)}

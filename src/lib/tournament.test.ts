@@ -30,6 +30,7 @@ import {
   scoresMadeAgain,
   setScore,
   setupProblems,
+  sittingOut,
   unscoredMatchCount,
   type SetupInput,
 } from "./tournament"
@@ -480,8 +481,32 @@ describe("defaultGameName", () => {
     expect(defaultGameName("match", sunday, "en-GB")).toBe("Match, Sun 4 Oct")
   })
 
+  it("names a Team Americano Team Americano", () => {
+    expect(defaultGameName("teams", sunday, "en-GB")).toBe("Team Americano, Sun 4 Oct")
+  })
+
   it("follows the phone's date order", () => {
     expect(defaultGameName("match", sunday, "en-US")).toBe("Match, Sun, Oct 4")
+  })
+})
+
+describe("sittingOut", () => {
+  it("lists each player sitting out by name in an Americano", () => {
+    const players = [
+      { id: "p1", name: "Ana" },
+      { id: "p2", name: "Ben" },
+    ]
+    expect(sittingOut(["p2", "p1"], players)).toEqual(["Ben", "Ana"])
+  })
+
+  it("lists each team sitting out by both partners' names in a Team Americano", () => {
+    const players = [
+      { id: "p1", name: "Ana", team: 1 },
+      { id: "p2", name: "Ben", team: 1 },
+      { id: "p3", name: "Cai", team: 2 },
+      { id: "p4", name: "Dee", team: 2 },
+    ]
+    expect(sittingOut(["p4", "p1", "p3", "p2"], players)).toEqual(["Cai & Dee", "Ana & Ben"])
   })
 })
 

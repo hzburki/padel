@@ -89,7 +89,26 @@ export function repeatedNames(names: string[]): Set<number> {
 }
 
 // A Team Americano: its players have teams. Nothing else marks it.
-export const isTeamGame = (tournament: Tournament) => tournament.players.some((p) => p.team !== undefined)
+export const isTeamGame = ({ players }: { players: Player[] }) => players.some((p) => p.team !== undefined)
+
+// Each team's name in a Team Americano, "Ana & Ben", by team number. The
+// partners are named in the order of the player list.
+export function teamNames(players: Player[]): Map<number, string> {
+  const names = new Map<number, string>()
+  for (const { name, team } of players) {
+    if (team !== undefined) names.set(team, names.has(team) ? `${names.get(team)} & ${name}` : name)
+  }
+  return names
+}
+
+// Who sits out a round, by name: each team as "Ana & Ben" in a Team
+// Americano, in the order they first appear.
+export function sittingOut(benched: PlayerId[], players: Player[]): string[] {
+  const byId = new Map(players.map((p) => [p.id, p]))
+  if (!isTeamGame({ players })) return benched.map((id) => byId.get(id)?.name ?? "")
+  const teams = teamNames(players)
+  return [...new Set(benched.map((id) => byId.get(id)?.team))].map((team) => (team === undefined ? "" : (teams.get(team) ?? "")))
+}
 
 export interface CreateDeps {
   now: number
@@ -430,7 +449,7 @@ export function scoresMadeAgain(before: Tournament, after: Tournament): number {
 
 // The pre-filled name: what kind of game it is and the day it's played,
 // kept short, in the phone's language and date order ("Match, Sun 4 Oct").
-export function defaultGameName(kind: SavedEvent["kind"], date: Date, locale?: string): string {
-  const what = kind === "match" ? "Match" : "Americano"
+export function defaultGameName(kind: SavedEvent["kind"] | "teams", date: Date, locale?: string): string {
+  const what = kind === "match" ? "Match" : kind === "teams" ? "Team Americano" : "Americano"
   return `${what}, ${date.toLocaleDateString(locale, { weekday: "short", day: "numeric", month: "short" })}`
 }

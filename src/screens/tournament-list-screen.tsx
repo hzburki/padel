@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronRight, CircleDashed, MonitorDown, Plus, Podium, Repeat, Smartphone } from "lucide-react"
+import { ChevronDown, ChevronRight, CircleDashed, MonitorDown, Plus, Podium, Repeat, Smartphone, Users } from "lucide-react"
 import { useEffect, useState, type ReactNode } from "react"
 import type { Route } from "@/App"
 import { Button } from "@/components/ui/button"
@@ -6,9 +6,9 @@ import { formatSets, replay, teamName } from "@/lib/set-match"
 import { previousMatchSetup } from "@/lib/set-match-setup"
 import { followedFromHome } from "@/lib/broadcast"
 import { openGame } from "@/lib/live"
-import { computeStandings, finalStandings, formatPoints, joinNames, playerNames, winners } from "@/lib/standings"
+import { formatPoints, joinNames, rowNames, shownStandings, winners } from "@/lib/standings"
 import { listTournaments, onChangedElsewhere } from "@/lib/storage"
-import { currentRoundIndex, previousSetup, unscoredMatchCount } from "@/lib/tournament"
+import { currentRoundIndex, isTeamGame, previousSetup, unscoredMatchCount } from "@/lib/tournament"
 import type { SavedEvent, SetMatch, Tournament } from "@/lib/types"
 import { BallIcon } from "@/components/ball-icon"
 import { CourtIcon } from "@/components/court-icon"
@@ -279,11 +279,8 @@ function PlayingNow({ tournament, onOpen }: { tournament: Tournament; onOpen: ()
   const total = tournament.rounds.length
   const current = currentRoundIndex(tournament)
   const allScored = unscoredMatchCount(tournament) === 0
-  const rows = computeStandings(
-    tournament.players.map((p) => p.id),
-    tournament.rounds,
-  )
-  const nameOf = playerNames(tournament.players)
+  const rows = shownStandings(tournament)
+  const nameOf = rowNames(tournament.players)
   const leaders = winners(rows)
   const leaderPoints = rows[0]?.points ?? 0
 
@@ -406,7 +403,8 @@ function FirstTournament() {
 function HistoryRow({ event, onOpen }: { event: SavedEvent; onOpen: () => void }) {
   const date = new Date(event.createdAt)
   const match = event.kind === "match"
-  const Icon = match ? CourtIcon : Podium
+  const teams = !match && isTeamGame(event)
+  const Icon = match ? CourtIcon : teams ? Users : Podium
   return (
     <button type="button" onClick={onOpen} className="flex w-full items-center gap-3 py-3.5 pr-2 pl-3.5 text-left active:bg-muted [li:first-child>&]:rounded-t-[calc(1.5rem-1.5px)] [li:last-child>&]:rounded-b-[calc(1.5rem-1.5px)]">
       {/* The tile says what kind of game it was: lime for a match. */}
@@ -415,7 +413,7 @@ function HistoryRow({ event, onOpen }: { event: SavedEvent; onOpen: () => void }
           match ? "bg-accent text-accent-foreground" : "bg-secondary text-primary"
         }`}
       >
-        <Icon className="size-6" strokeWidth={2.5} aria-label={match ? "Match" : "Americano"} />
+        <Icon className="size-6" strokeWidth={2.5} aria-label={match ? "Match" : teams ? "Team Americano" : "Americano"} />
       </span>
       <span className="min-w-0 flex-1">
         <span className="block truncate text-lg type-label">{event.name}</span>
@@ -470,15 +468,15 @@ function MatchStatus({ match }: { match: SetMatch }) {
 
 function Status({ tournament }: { tournament: Tournament }) {
   if (tournament.finished) {
-    const nameOf = playerNames(tournament.players)
-    const won = winners(finalStandings(tournament))
+    const nameOf = rowNames(tournament.players)
+    const won = winners(shownStandings(tournament, { final: true }))
     return won.length > 0 ? <>🏆 {joinNames(won.map((id) => nameOf.get(id) ?? ""))}</> : <>Finished</>
   }
   const current = currentRoundIndex(tournament)
   return (
     <>
-      Round {Math.min(current + 1, tournament.rounds.length)} of {tournament.rounds.length}, {tournament.players.length}{" "}
-      players
+      Round {Math.min(current + 1, tournament.rounds.length)} of {tournament.rounds.length},{" "}
+      {isTeamGame(tournament) ? `${tournament.players.length / 2} teams` : `${tournament.players.length} players`}
     </>
   )
 }

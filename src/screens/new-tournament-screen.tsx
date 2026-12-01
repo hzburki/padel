@@ -49,7 +49,10 @@ export function NewTournamentScreen({
   teamGame?: boolean // a Team Americano: fixed pairs
 }) {
   const nav = useNav<Route>()
-  const [name, setName] = useState(() => defaultGameName("americano", new Date()))
+  // Follows the kind of game until the organiser types a name of their own.
+  const [typedName, setName] = useState<string | null>(null)
+  const [today] = useState(() => new Date())
+  const name = typedName ?? defaultGameName(teamGame ? "teams" : "americano", today)
   const [players, setPlayers] = useState<string[]>(from?.playerNames ?? [])
   const [draft, setDraft] = useState("")
   const [draftTaken, setDraftTaken] = useState(false) // the name just tried is already in the list

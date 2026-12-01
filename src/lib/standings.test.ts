@@ -8,6 +8,9 @@ import {
   keptAsScored,
   placesMovedByScaling,
   playerNames,
+  rowNames,
+  shownPlacesMoved,
+  shownStandings,
   teamStandings,
   winners,
 } from "./standings"
@@ -360,5 +363,58 @@ describe("teamStandings", () => {
     const before = teamStandings(computeStandings(ids6, rounds), players)
     const after = teamStandings(computeStandings(ids6, rounds), renamed)
     expect(after).toEqual(before)
+  })
+})
+
+describe("the standings shown for a game", () => {
+  const teams = [
+    { id: "p1", name: "Ana", team: 1 },
+    { id: "p2", name: "Ben", team: 1 },
+    { id: "p3", name: "Cai", team: 2 },
+    { id: "p4", name: "Dee", team: 2 },
+    { id: "p5", name: "Eve", team: 3 },
+    { id: "p6", name: "Fin", team: 3 },
+  ]
+  // Cai & Dee play twice; the others once each.
+  const rounds = [
+    { matches: [match("p1 p2", 10, 6, "p3 p4")], benched: ["p5", "p6"] },
+    { matches: [match("p3 p4", 12, 4, "p5 p6")], benched: ["p1", "p2"] },
+  ]
+
+  it("has one row per team in a Team Americano", () => {
+    expect(shownStandings({ players: teams, rounds }).map((r) => r.playerId)).toEqual(["p3", "p1", "p5"])
+  })
+
+  it("has one row per player in an Americano", () => {
+    const players = teams.map(({ id, name }) => ({ id, name }))
+    expect(shownStandings({ players, rounds })).toHaveLength(6)
+  })
+
+  it("scales teams with fewer games up only in the final standings", () => {
+    expect(shownStandings({ players: teams, rounds }).map((r) => r.points)).toEqual([18, 10, 4])
+    expect(shownStandings({ players: teams, rounds }, { final: true }).map((r) => r.points)).toEqual([20, 18, 8])
+  })
+
+  it("names every player of a team after both partners", () => {
+    const names = rowNames(teams)
+    expect(names.get("p1")).toBe("Ana & Ben")
+    expect(names.get("p2")).toBe("Ana & Ben")
+    expect(names.get("p6")).toBe("Eve & Fin")
+  })
+
+  it("names players by their own name in an Americano", () => {
+    expect(rowNames([{ id: "p1", name: "Ana" }]).get("p1")).toBe("Ana")
+  })
+
+  it("counts the places a team moved through the scaling in teams, not players", () => {
+    // Unscaled: Cai & Dee 18, Ana & Ben 10. Scaled: Ana & Ben 20, one place up.
+    expect(shownPlacesMoved({ players: teams, rounds })).toEqual(
+      new Map([
+        ["p1", 1],
+        ["p2", 1],
+        ["p3", -1],
+        ["p4", -1],
+      ]),
+    )
   })
 })

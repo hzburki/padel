@@ -8,22 +8,25 @@ import { LeftBadge } from "./left-badge"
 // moved: places gained (or lost, when negative) through the scaling for
 // fewer games. Those rows are tinted and carry an arrow.
 // left: players removed mid game, marked "left".
+// teams: a Team Americano, one row per team.
 export function StandingsTable({
   rows,
   nameOf,
   moved,
   left,
+  teams = false,
 }: {
   rows: StandingRow[]
   nameOf: Map<PlayerId, string>
   moved?: Map<PlayerId, number>
   left?: Set<PlayerId>
+  teams?: boolean
 }) {
   return (
     <div className="overflow-hidden rounded-3xl border-[1.5px] bg-card">
       <div className="flex items-center gap-3 border-b px-4 py-2 text-xs font-medium text-muted-foreground">
         <span className="w-8 text-center">#</span>
-        <span className="flex-1">Player</span>
+        <span className="flex-1">{teams ? "Team" : "Player"}</span>
         <span className="w-8 text-right">P</span>
         <span className="w-10 text-right">+/−</span>
         <span className="w-14 text-right">Pts</span>
