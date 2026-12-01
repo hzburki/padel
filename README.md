@@ -167,7 +167,7 @@ npm run shots:quick  # the same at phone size in Chrome only, for a quicker chec
 - It checks who may change a game online (`shots/rules.shots.ts`): the rules in `firestore.rules`, asked
   directly on the local emulators.
 
-It starts the dev server and the local emulators itself, or uses the ones already running. The first time,
+It starts the dev server and the local emulators itself, or uses the ones already running. Emulators left running fill up after about ten runs and refuse every write: restart them. The first time,
 download its browsers with `npx playwright install chromium webkit`. `npm run shots:screens`, `shots:flows` and
 `shots:rules` run one of the three parts, and `--project phone-safari` runs one size in one browser. Safari's engine on a Mac is not an iPhone: the
 notch, the home bar and the installed app still need a real phone.

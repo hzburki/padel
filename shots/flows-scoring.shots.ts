@@ -7,6 +7,7 @@ import {
   addScorer,
   broadcast,
   catchCopy,
+  closeOtherPhones,
   copied,
   courts,
   emulatorsReady,
@@ -37,6 +38,7 @@ const OFFLINE = "You can't change it until you're back."
 const watched = (page: Page, nth: number) => page.locator('[aria-label^="Court"]').nth(nth).locator("..")
 
 test.beforeAll(({ playwright }) => emulatorsReady(playwright))
+test.afterEach(closeOtherPhones)
 
 const isOrganiser = (page: Page) => page.evaluate(() => Object.keys(localStorage).some((k) => k.startsWith("live:") && localStorage.getItem(k) === "1"))
 

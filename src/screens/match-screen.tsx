@@ -7,6 +7,7 @@ import {
   canShare,
   canShareLive,
   hasLink,
+  isOrganiser,
   scoreLockOn,
 } from "@/lib/live"
 import {
@@ -74,8 +75,10 @@ export function MatchScreen({ id, watch = false, scoreKey }: { id: string; watch
   const unit = byGames ? "game" : "point"
   // A friend's game: deleting it here removes only this phone's copy.
   const mine = match.shared !== true
-  // Why the match can't be changed here right now, if it can't. Only an
-  // organiser gets the buttons at all.
+  // Organisers score, undo and finish; anyone else only watches, and is
+  // never shown what they can't do.
+  const organiser = isOrganiser(match)
+  // Why the match can't be changed here right now, if it can't.
   const lock = scoreLockOn(match, online)
   // With no connection what this phone may do stays on screen, greyed out;
   // what it may never do is not shown at all.
@@ -101,7 +104,7 @@ export function MatchScreen({ id, watch = false, scoreKey }: { id: string; watch
       footer={
         match.finished ? (
           <FinishedFooter onPlayAgain={playAgain} onShare={share} canShare={image !== null} />
-        ) : lock === "watch" ? undefined : (
+        ) : !organiser ? undefined : (
           <div className="space-y-2">
             <Button
               variant="ghost"

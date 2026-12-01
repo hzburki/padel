@@ -17,7 +17,7 @@
     "shots:screens": "playwright test screens.shots.ts",
     "shots:flows": "playwright test flows-",
     "shots:rules": "playwright test rules.shots.ts",
-    "shots:quick": "playwright test --project=phone"
+    "shots:quick": "playwright test --project=phone --project=rules"
   },
   "dependencies": {
     "@fontsource-variable/archivo": "^5.3.0",

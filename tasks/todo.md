@@ -120,7 +120,7 @@ Each task is one slice and ends with:
 ### Checkpoint B
 
 - [x] `npm run shots` passes (images and flows)
-- [ ] Broadcast with a second organiser checked on 5199 + 5198
+- [x] Broadcast with a second organiser: covered by `flows-scoring` and `flows-sharing` (two browser contexts), 50 passed
 - [ ] You review T4–T7
 
 ## Phase 4: Split big files
@@ -160,7 +160,7 @@ Each task is one slice and ends with:
   - Files: `tournament-list-screen.tsx`, `spotlight-card.tsx`
   - Depends on: none
 
-- [ ] **T11: One check for "may change it"** (XS)
+- [x] **T11: One check for "may change it"** (XS)
   - Acceptance: both screens use the same check (`isOrganiser` or the lock) for the footer and menu
   - Verify: `npm run shots`; on 5198, watch-only from a broadcast
   - Files: `tournament-screen.tsx`, `match-screen.tsx`

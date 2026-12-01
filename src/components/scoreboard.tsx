@@ -43,7 +43,10 @@ export function Scoreboard({ match, state }: { match: SetMatch; state: MatchStat
               </span>
             ))}
             {showPoints && (
-              <span className="ml-2 flex h-14 w-14 items-center justify-center rounded-2xl bg-primary text-[1.75rem] text-primary-foreground type-display">
+              <span
+                data-testid="points"
+                className="ml-2 flex h-14 w-14 items-center justify-center rounded-2xl bg-primary text-[1.75rem] text-primary-foreground type-display"
+              >
                 {points[side]}
               </span>
             )}

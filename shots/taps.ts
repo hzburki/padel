@@ -1,6 +1,6 @@
 // What the game flows share: setting a game up and scoring it by tapping,
 // the way an organiser would.
-import { expect, type Browser, type Locator, type Page, type PlaywrightWorkerArgs } from "@playwright/test"
+import { expect, type Browser, type BrowserContext, type Locator, type Page, type PlaywrightWorkerArgs } from "@playwright/test"
 
 // A plain reload would bring back the screen stack kept in history.
 export async function home(page: Page) {
@@ -146,7 +146,7 @@ export async function win(page: Page, side: 0 | 1, times = 1) {
 }
 
 // The points of the game being played, as the scoreboard shows them.
-export const points = (page: Page, side: 0 | 1) => page.locator("span.h-14.w-14.bg-primary").filter({ visible: true }).nth(side)
+export const points = (page: Page, side: 0 | 1) => page.getByTestId("points").filter({ visible: true }).nth(side)
 
 export const finishMatchButton = (page: Page) => page.getByRole("button", { name: "Finish match" })
 
@@ -202,7 +202,9 @@ export async function emulatorsReady(playwright: PlaywrightWorkerArgs["playwrigh
         },
       }),
     })
-    expect(written.ok()).toBe(true)
+    // The emulator keeps a thread for every listener it ever had. After about
+    // ten full runs it has none left and answers every write with a 500.
+    expect(written.ok(), `${written.status()} from the Firestore emulator: restart npm run emulators`).toBe(true)
   }).toPass({ timeout: 60_000 })
   await request.dispose()
 }
@@ -252,6 +254,13 @@ export const watchLink = (scoreLink: string) => scoreLink.slice(0, scoreLink.las
 
 // A phone of its own: nothing stored, not the organiser.
 export const newPhone = async (browser: Browser) => (await browser.newContext()).newPage()
+
+// Playwright closes only the test's own phone. Left open, every other one
+// keeps listening to the emulator until the run ends, and the emulator never
+// gives back the threads they took.
+export async function closeOtherPhones({ browser, context }: { browser: Browser; context: BrowserContext }) {
+  await Promise.all(browser.contexts().filter((other) => other !== context).map((other) => other.close()))
+}
 
 // The clipboard belongs to the phone: stand in for it and keep the text.
 export async function catchCopy(page: Page) {

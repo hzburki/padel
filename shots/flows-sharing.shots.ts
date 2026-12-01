@@ -5,6 +5,7 @@ import { expect, test } from "@playwright/test"
 import {
   broadcast,
   catchShare,
+  closeOtherPhones,
   courts,
   finishMatch,
   finishTournament,
@@ -24,6 +25,8 @@ import {
 } from "./taps"
 
 const FOUR = ["Ann", "Ben", "Cal", "Dee"]
+
+test.afterEach(closeOtherPhones)
 
 test("a finished Americano's picture is handed to the share sheet as a PNG", async ({ page }) => {
   await catchShare(page)
