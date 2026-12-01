@@ -1,5 +1,6 @@
 import { continueSchedule, generateSchedule, sameMatchesRounds } from "./americano"
 import { courtsInPlay, gamesCounted, shuffle, type Rng } from "./bench"
+import { generateTeamSchedule } from "./team-schedule"
 import { isValidTarget, MAX_TARGET, MIN_TARGET } from "./scoring"
 import type { Player, PlayerId, SavedEvent, Score, ScoringMode, Tournament } from "./types"
 
@@ -116,6 +117,81 @@ export function createTournament(input: SetupInput, { now, newId, rng }: CreateD
       input.roundCount,
       rng,
     ),
+    finished: false,
+  }
+}
+
+// Team Americano setup: the team cards, two slots each, holding a player's
+// name or null for an empty slot. Names are unique (setupProblems), so a
+// name is the player while the game is being set up.
+export type TeamSlots = [string | null, string | null][]
+
+// Every player in a team, paired at random.
+export function randomTeams(names: string[], rng: Rng = Math.random): TeamSlots {
+  const shuffled = shuffle(names, rng)
+  return Array.from({ length: Math.ceil(names.length / 2) }, (_, i) => [shuffled[2 * i], shuffled[2 * i + 1] ?? null])
+}
+
+// The cards after the name list changed: a removed name leaves its slot
+// empty, and a new name is in no team. There is a card for every two
+// players; when there are too many, the emptiest go first.
+export function fitTeams(teams: TeamSlots, names: string[]): TeamSlots {
+  const kept: TeamSlots = teams.map(([a, b]) => [a !== null && names.includes(a) ? a : null, b !== null && names.includes(b) ? b : null])
+  const wanted = Math.ceil(names.length / 2)
+  while (kept.length < wanted) kept.push([null, null])
+  while (kept.length > wanted) {
+    const filled = kept.map((card) => card.filter((n) => n !== null).length)
+    kept.splice(filled.lastIndexOf(Math.min(...filled)), 1)
+  }
+  return kept
+}
+
+// The players in no team, in the order they were entered.
+export function unteamed(teams: TeamSlots, names: string[]): string[] {
+  const placed = new Set(teams.flat())
+  return names.filter((n) => !placed.has(n))
+}
+
+// × on a slot: that player is in no team.
+export function clearSlot(teams: TeamSlots, card: number, slot: 0 | 1): TeamSlots {
+  return teams.map((pair, i) => (i === card ? (pair.map((n, j) => (j === slot ? null : n)) as TeamSlots[number]) : pair))
+}
+
+// Put a player in an empty slot. A player already in a team must be taken
+// out of it first, and a taken slot stays as it is: both return the cards
+// unchanged.
+export function fillSlot(teams: TeamSlots, card: number, slot: 0 | 1, name: string): TeamSlots {
+  if (teams[card][slot] !== null || teams.flat().includes(name)) return teams
+  return teams.map((pair, i) => (i === card ? (pair.map((n, j) => (j === slot ? name : n)) as TeamSlots[number]) : pair))
+}
+
+// What stops a Team Americano from starting: the Americano setup first,
+// then teams of two with every player in one.
+export function teamSetupProblems(input: SetupInput, teams: TeamSlots | null): string[] {
+  const problems = setupProblems(input)
+  if (problems.length > 0) return problems
+  const names = cleanPlayerNames(input.playerNames)
+  if (names.length % 2 !== 0) return ["Add or remove a player. Teams are 2 each."]
+  if (teams === null || unteamed(teams, names).length > 0) return ["Put every player in a team."]
+  return []
+}
+
+// Build a ready-to-play Team Americano. Teams are numbered 1, 2, 3… in the
+// order of `teams`. Call only once teamSetupProblems() is empty.
+export function createTeamTournament(input: SetupInput, teams: [string, string][], { now, newId, rng }: CreateDeps): Tournament {
+  const players = teams.flatMap((pair, i) => pair.map((name) => ({ id: newId(), name, team: i + 1 })))
+  const pairs = teams.map((_, i) => [players[2 * i].id, players[2 * i + 1].id] as [PlayerId, PlayerId])
+  return {
+    version: 4,
+    kind: "americano",
+    id: newId(),
+    name: input.name.trim(),
+    createdAt: now,
+    scoringMode: input.scoringMode,
+    target: input.target,
+    courts: input.courts,
+    players,
+    rounds: generateTeamSchedule(pairs, input.courts, input.roundCount, rng),
     finished: false,
   }
 }

@@ -6,7 +6,14 @@ import {
   addPlayerProblems,
   capitaliseFirst,
   cleanPlayerNames,
+  clearSlot,
+  createTeamTournament,
   createTournament,
+  fillSlot,
+  fitTeams,
+  randomTeams,
+  teamSetupProblems,
+  unteamed,
   currentRoundIndex,
   defaultGameName,
   firstOpenRound,
@@ -178,6 +185,149 @@ describe("createTournament", () => {
   it("generates the whole schedule up front with the chosen number of rounds", () => {
     expect(t.rounds).toHaveLength(5)
     expect(t.rounds.every((r) => r.matches.length === 1 && r.benched.length === 1)).toBe(true)
+  })
+})
+
+describe("team slots", () => {
+  const six = ["Ana", "Ben", "Cai", "Dee", "Eli", "Fay"]
+
+  it("random teams put every player in a slot, two to a team", () => {
+    const teams = randomTeams(six, () => 0.3)
+    expect(teams).toHaveLength(3)
+    expect(teams.flat().sort()).toEqual([...six].sort())
+  })
+
+  it("random teams pair players differently for a different shuffle", () => {
+    const draws = new Set([0.1, 0.5, 0.9].map((n) => JSON.stringify(randomTeams(six, () => n))))
+    expect(draws.size).toBeGreaterThan(1)
+  })
+
+  it("a removed name leaves its slot empty", () => {
+    const teams = fitTeams(
+      [
+        ["Ana", "Ben"],
+        ["Cai", "Dee"],
+      ],
+      ["Ana", "Ben", "Cai"],
+    )
+    expect(teams).toEqual([
+      ["Ana", "Ben"],
+      ["Cai", null],
+    ])
+  })
+
+  it("a new name is in no team, and gets an empty team once it needs one", () => {
+    const teams = fitTeams([["Ana", "Ben"]], ["Ana", "Ben", "Cai"])
+    expect(teams).toEqual([
+      ["Ana", "Ben"],
+      [null, null],
+    ])
+    expect(unteamed(teams, ["Ana", "Ben", "Cai"])).toEqual(["Cai"])
+  })
+
+  it("drops an empty team first when there are fewer players", () => {
+    const teams = fitTeams(
+      [
+        [null, null],
+        ["Cai", "Dee"],
+        ["Eli", null],
+      ],
+      ["Cai", "Dee", "Eli"],
+    )
+    expect(teams).toEqual([
+      ["Cai", "Dee"],
+      ["Eli", null],
+    ])
+  })
+
+  it("lists only the players in no team, in the order they were entered", () => {
+    expect(unteamed([["Cai", null], [null, "Ana"]], ["Ana", "Ben", "Cai", "Dee"])).toEqual(["Ben", "Dee"])
+  })
+
+  it("× takes a player out of their team", () => {
+    expect(clearSlot([["Ana", "Ben"]], 0, 1)).toEqual([["Ana", null]])
+  })
+
+  it("puts a player in an empty slot", () => {
+    expect(fillSlot([["Ana", null]], 0, 1, "Ben")).toEqual([["Ana", "Ben"]])
+  })
+
+  it("won't put a player already in a team into another", () => {
+    const teams: [string | null, string | null][] = [
+      ["Ana", null],
+      [null, null],
+    ]
+    expect(fillSlot(teams, 1, 0, "Ana")).toBe(teams)
+  })
+
+  it("won't put a player in a slot that is taken", () => {
+    const teams: [string | null, string | null][] = [["Ana", "Ben"]]
+    expect(fillSlot(teams, 0, 1, "Cai")).toBe(teams)
+  })
+})
+
+describe("teamSetupProblems", () => {
+  const four = { ...valid, playerNames: ["Ana", "Ben", "Cai", "Dee"], roundCount: 3 }
+  const paired: [string | null, string | null][] = [
+    ["Ana", "Ben"],
+    ["Cai", "Dee"],
+  ]
+
+  it("has no problem when every player is in a team", () => {
+    expect(teamSetupProblems(four, paired)).toEqual([])
+  })
+
+  it("won't start with an odd number of players", () => {
+    const five = { ...four, playerNames: [...four.playerNames, "Eli"] }
+    expect(teamSetupProblems(five, [...paired, ["Eli", null]])).toEqual(["Add or remove a player. Teams are 2 each."])
+  })
+
+  it("won't start until every player is in a team", () => {
+    expect(teamSetupProblems(four, [["Ana", "Ben"], ["Cai", null]])).toEqual(["Put every player in a team."])
+    expect(teamSetupProblems(four, null)).toEqual(["Put every player in a team."])
+  })
+
+  it("still asks for the Americano setup first", () => {
+    expect(teamSetupProblems({ ...four, name: "" }, paired)[0]).toBe("Give the tournament a name.")
+  })
+})
+
+describe("createTeamTournament", () => {
+  const input = { ...valid, playerNames: ["Ana", "Ben", "Cai", "Dee", "Eli", "Fay"], courts: 1, roundCount: 3 }
+  const teams: [string, string][] = [
+    ["Cai", "Ana"],
+    ["Ben", "Fay"],
+    ["Dee", "Eli"],
+  ]
+  const t = createTeamTournament(input, teams, { now: 1000, newId: counter(), rng: () => 0.5 })
+
+  it("numbers the teams 1, 2, 3 in the order of the cards, both partners sharing it", () => {
+    expect(t.players.map((p) => [p.name, p.team])).toEqual([
+      ["Cai", 1],
+      ["Ana", 1],
+      ["Ben", 2],
+      ["Fay", 2],
+      ["Dee", 3],
+      ["Eli", 3],
+    ])
+    expect(isTeamGame(t)).toBe(true)
+  })
+
+  it("makes the team schedule: every match is one team against another", () => {
+    const byId = new Map(t.players.map((p) => [p.id, p.team]))
+    expect(t.rounds).toHaveLength(3)
+    for (const { matches, benched } of t.rounds) {
+      expect(matches).toHaveLength(1)
+      for (const { teamA, teamB } of matches) {
+        expect(byId.get(teamA[0])).toBe(byId.get(teamA[1]))
+        expect(byId.get(teamB[0])).toBe(byId.get(teamB[1]))
+      }
+      expect(byId.get(benched[0])).toBe(byId.get(benched[1]))
+    }
+  })
+
+  it("stores the setup like an Americano", () => {
+    expect(t).toMatchObject({ version: 4, kind: "americano", createdAt: 1000, courts: 1, target: 16, finished: false })
   })
 })
 

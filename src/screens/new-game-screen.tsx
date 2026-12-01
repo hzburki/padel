@@ -1,4 +1,4 @@
-import { Podium } from "lucide-react"
+import { Podium, Users } from "lucide-react"
 import { useState, type ComponentType, type SVGProps } from "react"
 import type { PreviousMatchSetup } from "@/lib/set-match-setup"
 import type { PreviousSetup } from "@/lib/tournament"
@@ -7,20 +7,29 @@ import { CourtIcon } from "@/components/court-icon"
 import { NewMatchScreen } from "./new-match-screen"
 import { NewTournamentScreen } from "./new-tournament-screen"
 
-type Kind = SavedEvent["kind"]
+// Team Americano is stored as an Americano whose players have teams, so it is
+// a kind of game here only.
+type Kind = SavedEvent["kind"] | "teams"
 
-// Setup for either kind of game. The two cards at the top pick which form
-// shows below them.
+// Setup for any kind of game. The cards at the top pick which form shows
+// below them.
 export function NewGameScreen({ from, fromMatch }: { from?: PreviousSetup; fromMatch?: PreviousMatchSetup }) {
   const [kind, setKind] = useState<Kind>(fromMatch ? "match" : "americano")
   const picker = (
-    <div className="mt-3 grid grid-cols-2 gap-2">
+    <div className="mt-3 grid grid-cols-3 gap-2">
       <KindCard
         icon={Podium}
         name="Americano"
-        about="4 or more players, partners rotate"
+        about="Partners rotate"
         chosen={kind === "americano"}
         onChoose={() => setKind("americano")}
+      />
+      <KindCard
+        icon={Users}
+        name="Team Americano"
+        about="Fixed partners"
+        chosen={kind === "teams"}
+        onChoose={() => setKind("teams")}
       />
       <KindCard
         icon={CourtIcon}
@@ -33,11 +42,11 @@ export function NewGameScreen({ from, fromMatch }: { from?: PreviousSetup; fromM
   )
 
   // Both forms stay mounted, so names typed into one survive a look at the
-  // other.
+  // other. Americano and Team Americano share one form and its name list.
   return (
     <>
-      <div className="h-full" hidden={kind !== "americano"}>
-        <NewTournamentScreen from={from} top={picker} active={kind === "americano"} />
+      <div className="h-full" hidden={kind === "match"}>
+        <NewTournamentScreen from={from} top={picker} active={kind !== "match"} teamGame={kind === "teams"} />
       </div>
       <div className="h-full" hidden={kind !== "match"}>
         <NewMatchScreen from={fromMatch} top={picker} active={kind === "match"} />
@@ -64,7 +73,7 @@ function KindCard({
       type="button"
       aria-pressed={chosen}
       onClick={onChoose}
-      className={`flex flex-col items-start rounded-3xl p-4 text-left transition-colors active:scale-[0.98] ${
+      className={`flex flex-col items-start rounded-3xl p-3 text-left transition-colors active:scale-[0.98] ${
         chosen ? "bg-primary text-primary-foreground" : "bg-card shadow-[inset_0_0_0_1.5px_var(--border)]"
       }`}
     >
@@ -75,7 +84,7 @@ function KindCard({
       >
         <Icon className="size-6" strokeWidth={2.5} aria-hidden />
       </span>
-      <span className="mt-3 block text-[1.375rem] type-display">{name}</span>
+      <span className="mt-3 block text-lg leading-tight type-display">{name}</span>
       <span className={`mt-1 block text-sm leading-snug ${chosen ? "text-primary-foreground/75" : "text-muted-foreground"}`}>
         {about}
       </span>
