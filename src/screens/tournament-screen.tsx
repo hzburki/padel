@@ -34,7 +34,6 @@ import { Congrats } from "@/components/congrats"
 import { BroadcastSheet, FinishedFooter, GameMissing, LinkSpinner, MoreButton } from "@/components/game-parts"
 import { LiveBadge } from "@/components/live-badge"
 import { Menu, MenuItem } from "@/components/ui/menu"
-import { NewBadge } from "@/components/new-badge"
 import { useOnline } from "@/components/online"
 import { PlayersForm, TeamsForm } from "@/components/players-form"
 import { RenameForm } from "@/components/rename-form"
@@ -311,7 +310,6 @@ export function TournamentScreen({ id, watch = false, scoreKey }: { id: string; 
                   icon={Users}
                   label={isTeamGame(tournament) ? "Add or remove teams" : "Add or remove players"}
                   offline={offline}
-                  badge={<NewBadge until="2026-10-30" />}
                   onClick={() => setConfirm("players")}
                 />
               )}
@@ -327,7 +325,6 @@ export function TournamentScreen({ id, watch = false, scoreKey }: { id: string; 
                       icon={UserPlus}
                       label="Add an organiser"
                       offline={!online}
-                      badge={<NewBadge until="2026-10-21" />}
                       onClick={() => {
                         setConfirm(null)
                         askOrShare("organise")

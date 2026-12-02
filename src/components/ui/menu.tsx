@@ -14,14 +14,12 @@ export function MenuItem({
   onClick,
   offline = false,
   destructive = false,
-  badge,
 }: {
   icon: LucideIcon
   label: string
   onClick: () => void
   offline?: boolean
   destructive?: boolean
-  badge?: ReactNode
 }) {
   return (
     <button
@@ -34,7 +32,6 @@ export function MenuItem({
     >
       <Icon className={`size-5 ${offline || destructive ? "" : "text-primary"}`} />
       {label}
-      {badge}
       {offline && <WifiOff className="ml-auto size-4.5" aria-label="Offline" />}
     </button>
   )

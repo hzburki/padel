@@ -23,7 +23,6 @@ import { Congrats } from "@/components/congrats"
 import { BroadcastSheet, FinishedFooter, GameMissing, LinkSpinner, MoreButton } from "@/components/game-parts"
 import { LiveBadge } from "@/components/live-badge"
 import { Menu, MenuItem } from "@/components/ui/menu"
-import { NewBadge } from "@/components/new-badge"
 import { useOnline } from "@/components/online"
 import { renderMatchShareCard } from "@/components/match-share-card"
 import { Stats } from "@/components/match-stats"
@@ -213,7 +212,6 @@ export function MatchScreen({ id, watch = false, scoreKey }: { id: string; watch
                   icon={UserPlus}
                   label="Add an organiser"
                   offline={!online}
-                  badge={<NewBadge until="2026-10-21" />}
                   onClick={() => {
                     setConfirm(null)
                     askOrShare("organise")
