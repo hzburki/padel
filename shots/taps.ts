@@ -1,6 +1,6 @@
 // What the game flows share: setting a game up and scoring it by tapping,
 // the way an organiser would.
-import { expect, type Browser, type Locator, type Page, type PlaywrightWorkerArgs } from "@playwright/test"
+import { expect, type Browser, type BrowserContext, type Locator, type Page, type PlaywrightWorkerArgs } from "@playwright/test"
 
 // A plain reload would bring back the screen stack kept in history.
 export async function home(page: Page) {
@@ -90,6 +90,40 @@ export async function removePlayer(page: Page, name: string) {
   await expect(sheet(page)).toHaveCount(0)
 }
 
+// Team Americano -----------------------------------------------------------
+
+// Fills in the New game form for a Team Americano with the players paired at
+// random, without starting it.
+export async function fillTeamAmericano(page: Page, setup: Parameters<typeof fillAmericano>[1]) {
+  await fillAmericano(page, setup)
+  await tap(page, 'button:has-text("Team Americano")')
+  await tap(page, 'button:has-text("Random teams")')
+}
+
+export async function newTeamAmericano(page: Page, setup: Parameters<typeof fillAmericano>[1]) {
+  await fillTeamAmericano(page, setup)
+  await startTournament(page)
+}
+
+// A team joins a running Team Americano, with the choices left as they are.
+export async function addTeam(page: Page, names: [string, string]) {
+  await tap(page, 'button[aria-label="More"]')
+  await tap(page, 'button:has-text("Add or remove teams")')
+  await sheet(page).getByLabel("New team, first player").fill(names[0])
+  await sheet(page).getByLabel("New team, partner").fill(names[1])
+  await sheet(page).getByRole("button", { name: `Add ${names[0]} & ${names[1]}` }).click()
+  await expect(sheet(page)).toHaveCount(0)
+}
+
+// A team leaves a running Team Americano, with the choices left as they are.
+export async function removeTeam(page: Page, name: string) {
+  await tap(page, 'button[aria-label="More"]')
+  await tap(page, 'button:has-text("Add or remove teams")')
+  await sheet(page).getByRole("button", { name: `Remove ${name}` }).click()
+  await sheet(page).getByRole("button", { name: "Remove", exact: true }).click()
+  await expect(sheet(page)).toHaveCount(0)
+}
+
 export async function finishTournament(page: Page) {
   await tap(page, 'button:has-text("Finish tournament")')
   await sheet(page).getByRole("button", { name: "Finish", exact: true }).click()
@@ -146,7 +180,7 @@ export async function win(page: Page, side: 0 | 1, times = 1) {
 }
 
 // The points of the game being played, as the scoreboard shows them.
-export const points = (page: Page, side: 0 | 1) => page.locator("span.h-14.w-14.bg-primary").filter({ visible: true }).nth(side)
+export const points = (page: Page, side: 0 | 1) => page.getByTestId("points").filter({ visible: true }).nth(side)
 
 export const finishMatchButton = (page: Page) => page.getByRole("button", { name: "Finish match" })
 
@@ -156,6 +190,23 @@ export async function finishMatch(page: Page) {
 }
 
 // Sharing -----------------------------------------------------------------
+
+// A document the way Firestore's REST API wants it. Every number here is a
+// whole one.
+type Value = string | number | boolean | Value[] | { [name: string]: Value }
+export type Fields = { [name: string]: Value }
+
+function value(of: Value): object {
+  if (typeof of === "string") return { stringValue: of }
+  if (typeof of === "boolean") return { booleanValue: of }
+  if (typeof of === "number") return { integerValue: String(of) }
+  if (Array.isArray(of)) return { arrayValue: { values: of.map(value) } }
+  return { mapValue: body(of) }
+}
+
+export const body = (fields: Fields) => ({
+  fields: Object.fromEntries(Object.entries(fields).map(([name, of]) => [name, value(of)])),
+})
 
 // The run starts as soon as the Firestore emulator answers, which is before
 // the Auth one does, and their first sign-in and write take seconds: longer
@@ -167,9 +218,27 @@ export async function emulatorsReady(playwright: PlaywrightWorkerArgs["playwrigh
     const { localId, idToken } = await reply.json()
     const written = await request.patch(`http://localhost:8080/v1/projects/demo-padel/databases/(default)/documents/live/warmup${Date.now()}`, {
       headers: { Authorization: `Bearer ${idToken}` },
-      data: { fields: { owner: { stringValue: localId }, json: { stringValue: "{}" } } },
+      // A match in the shape the app puts online, so the rules let it in.
+      data: body({
+        owner: localId,
+        game: {
+          kind: "match",
+          name: "Warm-up",
+          createdAt: 0,
+          finished: false,
+          teams: { 0: ["Ann", "Ben"], 1: ["Cal", "Dee"] },
+          bestOf: 1,
+          setsAs: "bestOf",
+          gamesPerSet: 6,
+          deuce: "advantage",
+          scoreBy: "points",
+          points: {},
+        },
+      }),
     })
-    expect(written.ok()).toBe(true)
+    // The emulator keeps a thread for every listener it ever had. After about
+    // ten full runs it has none left and answers every write with a 500.
+    expect(written.ok(), `${written.status()} from the Firestore emulator: restart npm run emulators`).toBe(true)
   }).toPass({ timeout: 60_000 })
   await request.dispose()
 }
@@ -219,6 +288,13 @@ export const watchLink = (scoreLink: string) => scoreLink.slice(0, scoreLink.las
 
 // A phone of its own: nothing stored, not the organiser.
 export const newPhone = async (browser: Browser) => (await browser.newContext()).newPage()
+
+// Playwright closes only the test's own phone. Left open, every other one
+// keeps listening to the emulator until the run ends, and the emulator never
+// gives back the threads they took.
+export async function closeOtherPhones({ browser, context }: { browser: Browser; context: BrowserContext }) {
+  await Promise.all(browser.contexts().filter((other) => other !== context).map((other) => other.close()))
+}
 
 // The clipboard belongs to the phone: stand in for it and keep the text.
 export async function catchCopy(page: Page) {

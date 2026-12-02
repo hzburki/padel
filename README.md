@@ -5,7 +5,7 @@
 <h1 align="center">Padel</h1>
 
 <p align="center">
-  Americano tournaments and matches with your friends.<br />
+  Americano tournaments, Team Americano and matches with your friends.<br />
   Scored courtside on your phone. Works offline.
 </p>
 
@@ -24,6 +24,11 @@ unless you broadcast a game.
 - **Americano.** A tournament for 4 or more players on any number of courts. Partners rotate every round, each player
   scores the points their team wins, and the app makes the whole schedule up front with fair sit-outs. Play to any
   target from 8 to 32, as total points or first to.
+- **Team Americano.** Americano with fixed partners: an even number of players, 4 or more, in teams of two that
+  stay together all game. Only the opponents change, so every team meets every other once. Make the teams at
+  random (shuffle as often as you like) or pick them slot by slot, and change either by hand. The standings,
+  rounds and results image list teams ("Ana & Ben"). Mid game, teams join and leave two players at a time:
+  menu, then Add or remove teams. Play again keeps the same teams.
 - **Match.** Two pairs, scored point by point into games and sets. Best of 1, 3 or 5 sets, a tie-break when the games
   are level, advantage or golden point at 40–40, and undo for a mis-tap.
 
@@ -58,9 +63,11 @@ unless you broadcast a game.
   works it out when it opens the game, and the first organiser's phone to do so finishes it for everyone.
 - Players join and leave a running Americano: menu, then Add or remove players. A new player plays from the round after the last
   one with a score; a player who leaves keeps their scores and is marked "left"; added again, they come back as a new player from 0. Scored rounds
-  never change; the rest are made again. A player who leaves before their match this round is replaced by someone
-  sitting out, or that match is dropped when nobody is. Each time the organiser picks **Same time** (the rounds left stay) or
-  **Same matches** (rounds are added or taken away so everyone plays about the games they were due), and for a
+  never change; the rest are made again. While a round is partly scored, nobody can join or leave until it is
+  fully scored. Each time the organiser picks **Same time** (the rounds left stay) or
+  **Same matches** (rounds are added or taken away so everyone plays about the games they were due). Each choice
+  shows the rounds left, whether it ends on time or takes longer, and whether everyone ends on the same number of
+  matches. For a
   leaver whether their points are scaled up at the end or kept as scored. Not possible once the last round has a
   score. With another organiser, it needs a connection.
 - Play again with the same people and settings in one tap.
@@ -151,6 +158,7 @@ npm run build      # build for production into dist/
 npm run preview    # serve the build (needed to try offline mode and installing)
 npm run emulators  # local Firebase, for broadcasting a game from the dev server
 npm run shots      # in Chrome and Safari: compare every screen with its screenshot, and play whole games
+npm run shots:quick  # the same at phone size in Chrome only, for a quicker check while working
 ```
 
 `npm run shots` does two things, each in Chrome's engine and in Safari's:
@@ -161,14 +169,14 @@ npm run shots      # in Chrome and Safari: compare every screen with its screens
   images with `npm run shots -- --update-snapshots`. The images are not in the repo: the first run on a
   machine makes them, and fails once for doing so.
 - At phone size it plays whole games by tapping (the `shots/flows-*.shots.ts` files): every kind of
-  Americano and of match from the first score to the result, the same game in two tabs, a broadcast
+  Americano, Team Americano and match from the first score to the result, the same game in two tabs, a broadcast
   followed by a friend, and a game scored by friends from phones of their own.
 - It checks who may change a game online (`shots/rules.shots.ts`): the rules in `firestore.rules`, asked
   directly on the local emulators.
 
-It starts the dev server and the local emulators itself, or uses the ones already running. The first time,
-download its browsers with `npx playwright install chromium webkit`. Add `--project phone-safari` to run one
-size in one browser, or `flows` to only play the games. Safari's engine on a Mac is not an iPhone: the
+It starts the dev server and the local emulators itself, or uses the ones already running. Emulators left running fill up after about ten runs and refuse every write: restart them. The first time,
+download its browsers with `npx playwright install chromium webkit`. `npm run shots:screens`, `shots:flows` and
+`shots:rules` run one of the three parts, and `--project phone-safari` runs one size in one browser. Safari's engine on a Mac is not an iPhone: the
 notch, the home bar and the installed app still need a real phone.
 
 Built with React, Vite, TypeScript, Tailwind CSS and shadcn/ui. The rules live in plain functions in

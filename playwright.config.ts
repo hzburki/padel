@@ -8,6 +8,7 @@ import { defineConfig, devices } from "@playwright/test"
 const PORT = 5199
 const SIDEWAYS = /on its side/
 const WALK = "screens.shots.ts"
+const RULES = "rules.shots.ts"
 
 const phone = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }
 const tablet = { viewport: { width: 768, height: 1024 }, isMobile: true, hasTouch: true }
@@ -16,18 +17,20 @@ const sideways = { viewport: { width: 844, height: 390 }, deviceScaleFactor: 2, 
 
 // The same sizes in each engine. Chrome's keep their plain names, and with
 // them the images already stored. The games are played at phone size only:
-// what they check does not change with the width.
+// what they check does not change with the width. The Firestore rules are
+// only HTTP calls, so they run once, in a project of their own.
 const projects = (
   [
     ["", devices["Desktop Chrome"].defaultBrowserType],
     ["-safari", devices["Desktop Safari"].defaultBrowserType],
   ] as const
 ).flatMap(([suffix, browserName]) => [
-  { name: `phone${suffix}`, grepInvert: SIDEWAYS, use: { browserName, ...phone } },
+  { name: `phone${suffix}`, grepInvert: SIDEWAYS, testIgnore: RULES, use: { browserName, ...phone } },
   { name: `tablet${suffix}`, grepInvert: SIDEWAYS, testMatch: WALK, use: { browserName, ...tablet } },
   { name: `desktop${suffix}`, grepInvert: SIDEWAYS, testMatch: WALK, use: { browserName, ...desktop } },
   { name: `phone-sideways${suffix}`, grep: SIDEWAYS, testMatch: WALK, use: { browserName, ...sideways } },
 ])
+projects.push({ name: "rules", testMatch: RULES })
 
 export default defineConfig({
   testDir: "shots",

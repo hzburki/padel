@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { continueSchedule, equalGamesCycle, gamesSplit, generateSchedule, sameMatchesRounds, suggestedRoundCount } from "./americano"
+import { continueSchedule, endsEven, equalGamesCycle, gamesSplit, generateSchedule, sameMatchesRounds, suggestedRoundCount } from "./americano"
 import { countGamesPlayed, type Rng } from "./bench"
 import type { PlayerId, Round } from "./types"
 
@@ -96,6 +96,25 @@ describe("gamesSplit", () => {
   })
 })
 
+describe("endsEven", () => {
+  it("ends even when everyone plays every round", () => {
+    expect(endsEven([2, 2, 2, 2], 4, 3)).toBe(true)
+  })
+
+  it("ends uneven when 5 players share 4 places for 2 rounds", () => {
+    expect(endsEven([0, 0, 0, 0, 0], 4, 2)).toBe(false)
+  })
+
+  it("ends even when 5 players share 4 places for 5 rounds", () => {
+    expect(endsEven([0, 0, 0, 0, 0], 4, 5)).toBe(true)
+  })
+
+  it("counts the games already played", () => {
+    expect(endsEven([1, 1, 1, 1, 0], 4, 1)).toBe(false)
+    expect(endsEven([1, 1, 1, 1, 0], 4, 4)).toBe(true)
+  })
+})
+
 describe("sameMatchesRounds", () => {
   // Each case: games each player still in has, places a round from now (4 a
   // court in play), then rounds left, places and players before the change.
@@ -134,6 +153,12 @@ describe("sameMatchesRounds", () => {
 
   it("plays every round allowed when even one game apart is out of reach", () => {
     expect(rounds([10, 10, 10, 10, 0], 4, [3, 4, 5], 5)).toBe(5)
+  })
+
+  it("keeps to the target when nobody sits out, so more rounds could never close the gap", () => {
+    // Two teams sat out twice, then a team joined: 8 players on 2 courts all
+    // play every round and stay 2 games apart. They were due 1.3 games each.
+    expect(rounds([2, 2, 0, 0, 0, 0, 0, 0], 8, [2, 4, 6], 97)).toBe(1)
   })
 
   it("always plays at least one more round", () => {

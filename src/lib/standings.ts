@@ -1,3 +1,4 @@
+import { isTeamGame, teamNames } from "./tournament"
 import type { Match, Player, PlayerId, Round } from "./types"
 
 export interface StandingRow {
@@ -101,6 +102,77 @@ export function computeStandings(
 // standings don't scale them up.
 export function keptAsScored(players: Player[]): PlayerId[] {
   return players.filter((p) => p.left && !p.left.scaleUp).map((p) => p.id)
+}
+
+// The standings once the tournament is over: fewer games scaled up, except
+// for leavers who keep their points as scored.
+export function finalStandings({ players, rounds }: { players: Player[]; rounds: Round[] }): StandingRow[] {
+  return computeStandings(
+    players.map((p) => p.id),
+    rounds,
+    { final: true, notScaled: keptAsScored(players) },
+  )
+}
+
+// The standings of a Team Americano: one row per team, made from its
+// players' rows. Partners always play together, so their rows are the same:
+// a team has the points each of them scored. Ranks count teams, not players.
+// A row keeps its first partner's id; rowNames() names it after the team.
+export function teamStandings(rows: StandingRow[], players: Player[]): StandingRow[] {
+  const teamOf = new Map(players.map((p) => [p.id, p.team]))
+  const seen = new Set<number>()
+  const teams: StandingRow[] = []
+  for (const row of rows) {
+    const team = teamOf.get(row.playerId)
+    if (team === undefined || seen.has(team)) continue
+    seen.add(team)
+    // Partners share every rank, so the players ahead are two to a team.
+    const rank = (row.rank - 1) / 2 + 1
+    teams.push({ ...row, rank })
+  }
+  return teams
+}
+
+// The standings as shown for a game: one row per team in a Team Americano,
+// one per player otherwise. Fewer games are scaled up only in the final
+// standings.
+export function shownStandings(
+  { players, rounds }: { players: Player[]; rounds: Round[] },
+  { final = false }: { final?: boolean } = {},
+): StandingRow[] {
+  const rows = final
+    ? finalStandings({ players, rounds })
+    : computeStandings(
+        players.map((p) => p.id),
+        rounds,
+      )
+  return isTeamGame({ players }) ? teamStandings(rows, players) : rows
+}
+
+// The name on a standings row, by the row's player id. In a Team Americano
+// that is the team's name, for either partner.
+export function rowNames(players: Player[]): Map<PlayerId, string> {
+  if (!isTeamGame({ players })) return playerNames(players)
+  const teams = teamNames(players)
+  return new Map(players.map((p) => [p.id, teams.get(p.team!) ?? p.name]))
+}
+
+// How many places each row moved in the final standings through the scaling
+// for fewer games (see placesMovedByScaling). Partners move together, so in
+// a Team Americano two player places are one team place.
+export function shownPlacesMoved({ players, rounds }: { players: Player[]; rounds: Round[] }): Map<PlayerId, number> {
+  const moved = placesMovedByScaling(
+    players.map((p) => p.id),
+    rounds,
+    keptAsScored(players),
+  )
+  if (!isTeamGame({ players })) return moved
+  return new Map([...moved].map(([id, places]) => [id, places / 2]))
+}
+
+// Each player's name, by id.
+export function playerNames(players: Player[]): Map<PlayerId, string> {
+  return new Map(players.map((p) => [p.id, p.name]))
 }
 
 // How many places each player moved in the final standings because points

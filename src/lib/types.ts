@@ -18,6 +18,9 @@ export interface Player {
   // Added mid game: the index of the first round they could play. Absent for
   // players there from the start.
   joinedAt?: number
+  // Team Americano only: the number of the player's team, 1, 2, 3…, shared
+  // with their partner. Absent in a plain Americano.
+  team?: number
 }
 
 export type Team = [PlayerId, PlayerId]
@@ -40,7 +43,7 @@ export interface Round {
 }
 
 export interface Tournament {
-  version: 3
+  version: 4
   kind: "americano"
   id: string
   name: string
@@ -69,7 +72,7 @@ export type DeuceRule = "advantage" | "golden"
 export type ScoreBy = "points" | "games"
 
 export interface SetMatch {
-  version: 3
+  version: 4
   kind: "match"
   id: string
   name: string

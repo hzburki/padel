@@ -1,27 +1,44 @@
 import { describe, expect, it } from "vitest"
-import { countGamesPlayed } from "./bench"
+import { countGamesPlayed, gamesCounted, type Rng } from "./bench"
+import { fromOnline, toOnline } from "./online-game"
+import { shownStandings } from "./standings"
 import type { Tournament } from "./types"
 import {
   addPlayer,
   addPlayerProblems,
+  addTeam,
+  addTeamProblems,
+  removeTeam,
+  removeTeamProblems,
+  howLongAfterAddTeam,
+  howLongAfterRemoveTeam,
   capitaliseFirst,
   cleanPlayerNames,
+  clearSlot,
+  createTeamTournament,
   createTournament,
+  fillSlot,
+  fitTeams,
+  randomTeams,
+  teamSetupProblems,
+  unteamed,
   currentRoundIndex,
   defaultGameName,
   firstOpenRound,
+  isTeamGame,
   maxCourts,
   previousSetup,
   removePlayer,
   removePlayerProblems,
   renameProblems,
   repeatedNames,
-  roundsLeftAfterAdd,
-  roundsLeftAfterRemove,
+  howLongAfterAdd,
+  howLongAfterRemove,
   renameTournament,
   scoresMadeAgain,
   setScore,
   setupProblems,
+  sittingOut,
   unscoredMatchCount,
   type SetupInput,
 } from "./tournament"
@@ -140,12 +157,24 @@ describe("repeatedNames", () => {
   })
 })
 
+describe("isTeamGame", () => {
+  const t = createTournament(valid, { now: 1000, newId: counter() })
+
+  it("is a team game when its players have teams", () => {
+    expect(isTeamGame({ ...t, players: t.players.map((p, i) => ({ ...p, team: Math.floor(i / 2) + 1 })) })).toBe(true)
+  })
+
+  it("is not a team game when no player has a team", () => {
+    expect(isTeamGame(t)).toBe(false)
+  })
+})
+
 describe("createTournament", () => {
   const t = createTournament(valid, { now: 1000, newId: counter() })
 
-  it("stores the setup as a version 3 americano tournament that isn't finished", () => {
+  it("stores the setup as a version 4 americano tournament that isn't finished", () => {
     expect(t).toMatchObject({
-      version: 3,
+      version: 4,
       kind: "americano",
       name: "Friday padel",
       createdAt: 1000,
@@ -165,6 +194,160 @@ describe("createTournament", () => {
   it("generates the whole schedule up front with the chosen number of rounds", () => {
     expect(t.rounds).toHaveLength(5)
     expect(t.rounds.every((r) => r.matches.length === 1 && r.benched.length === 1)).toBe(true)
+  })
+})
+
+describe("team slots", () => {
+  const six = ["Ana", "Ben", "Cai", "Dee", "Eli", "Fay"]
+
+  it("random teams put every player in a slot, two to a team", () => {
+    const teams = randomTeams(six, () => 0.3)
+    expect(teams).toHaveLength(3)
+    expect(teams.flat().sort()).toEqual([...six].sort())
+  })
+
+  it("random teams pair players differently for a different shuffle", () => {
+    const draws = new Set([0.1, 0.5, 0.9].map((n) => JSON.stringify(randomTeams(six, () => n))))
+    expect(draws.size).toBeGreaterThan(1)
+  })
+
+  it("a removed name leaves its slot empty", () => {
+    const teams = fitTeams(
+      [
+        ["Ana", "Ben"],
+        ["Cai", "Dee"],
+      ],
+      ["Ana", "Ben", "Cai"],
+    )
+    expect(teams).toEqual([
+      ["Ana", "Ben"],
+      ["Cai", null],
+    ])
+  })
+
+  it("a new name is in no team, and gets an empty team once it needs one", () => {
+    const teams = fitTeams([["Ana", "Ben"]], ["Ana", "Ben", "Cai"])
+    expect(teams).toEqual([
+      ["Ana", "Ben"],
+      [null, null],
+    ])
+    expect(unteamed(teams, ["Ana", "Ben", "Cai"])).toEqual(["Cai"])
+  })
+
+  it("drops an empty team first when there are fewer players", () => {
+    const teams = fitTeams(
+      [
+        [null, null],
+        ["Cai", "Dee"],
+        ["Eli", null],
+      ],
+      ["Cai", "Dee", "Eli"],
+    )
+    expect(teams).toEqual([
+      ["Cai", "Dee"],
+      ["Eli", null],
+    ])
+  })
+
+  it("lists only the players in no team, in the order they were entered", () => {
+    expect(unteamed([["Cai", null], [null, "Ana"]], ["Ana", "Ben", "Cai", "Dee"])).toEqual(["Ben", "Dee"])
+  })
+
+  it("× takes a player out of their team", () => {
+    expect(clearSlot([["Ana", "Ben"]], 0, 1)).toEqual([["Ana", null]])
+  })
+
+  it("puts a player in an empty slot", () => {
+    expect(fillSlot([["Ana", null]], 0, 1, "Ben")).toEqual([["Ana", "Ben"]])
+  })
+
+  it("won't put a player already in a team into another", () => {
+    const teams: [string | null, string | null][] = [
+      ["Ana", null],
+      [null, null],
+    ]
+    expect(fillSlot(teams, 1, 0, "Ana")).toBe(teams)
+  })
+
+  it("won't put a player in a slot that is taken", () => {
+    const teams: [string | null, string | null][] = [["Ana", "Ben"]]
+    expect(fillSlot(teams, 0, 1, "Cai")).toBe(teams)
+  })
+})
+
+describe("teamSetupProblems", () => {
+  const four = { ...valid, playerNames: ["Ana", "Ben", "Cai", "Dee"], roundCount: 3 }
+  const paired: [string | null, string | null][] = [
+    ["Ana", "Ben"],
+    ["Cai", "Dee"],
+  ]
+
+  it("has no problem when every player is in a team", () => {
+    expect(teamSetupProblems(four, paired)).toEqual([])
+  })
+
+  it("won't start with an odd number of players", () => {
+    const five = { ...four, playerNames: [...four.playerNames, "Eli"] }
+    expect(teamSetupProblems(five, [...paired, ["Eli", null]])).toEqual(["Add or remove a player. Teams are 2 each."])
+  })
+
+  it("won't start with 7 or 13 players, even with every slot filled that can be", () => {
+    for (const count of [7, 13]) {
+      const names = Array.from({ length: count }, (_, i) => `P${i + 1}`)
+      const slots: [string | null, string | null][] = Array.from({ length: Math.ceil(count / 2) }, (_, i) => [
+        names[2 * i],
+        names[2 * i + 1] ?? null,
+      ])
+      expect(teamSetupProblems({ ...four, playerNames: names }, slots)).toEqual(["Add or remove a player. Teams are 2 each."])
+    }
+  })
+
+  it("won't start until every player is in a team", () => {
+    expect(teamSetupProblems(four, [["Ana", "Ben"], ["Cai", null]])).toEqual(["Put every player in a team."])
+    expect(teamSetupProblems(four, null)).toEqual(["Put every player in a team."])
+  })
+
+  it("still asks for the Americano setup first", () => {
+    expect(teamSetupProblems({ ...four, name: "" }, paired)[0]).toBe("Give the tournament a name.")
+  })
+})
+
+describe("createTeamTournament", () => {
+  const input = { ...valid, playerNames: ["Ana", "Ben", "Cai", "Dee", "Eli", "Fay"], courts: 1, roundCount: 3 }
+  const teams: [string, string][] = [
+    ["Cai", "Ana"],
+    ["Ben", "Fay"],
+    ["Dee", "Eli"],
+  ]
+  const t = createTeamTournament(input, teams, { now: 1000, newId: counter(), rng: () => 0.5 })
+
+  it("numbers the teams 1, 2, 3 in the order of the cards, both partners sharing it", () => {
+    expect(t.players.map((p) => [p.name, p.team])).toEqual([
+      ["Cai", 1],
+      ["Ana", 1],
+      ["Ben", 2],
+      ["Fay", 2],
+      ["Dee", 3],
+      ["Eli", 3],
+    ])
+    expect(isTeamGame(t)).toBe(true)
+  })
+
+  it("makes the team schedule: every match is one team against another", () => {
+    const byId = new Map(t.players.map((p) => [p.id, p.team]))
+    expect(t.rounds).toHaveLength(3)
+    for (const { matches, benched } of t.rounds) {
+      expect(matches).toHaveLength(1)
+      for (const { teamA, teamB } of matches) {
+        expect(byId.get(teamA[0])).toBe(byId.get(teamA[1]))
+        expect(byId.get(teamB[0])).toBe(byId.get(teamB[1]))
+      }
+      expect(byId.get(benched[0])).toBe(byId.get(benched[1]))
+    }
+  })
+
+  it("stores the setup like an Americano", () => {
+    expect(t).toMatchObject({ version: 4, kind: "americano", createdAt: 1000, courts: 1, target: 16, finished: false })
   })
 })
 
@@ -317,8 +500,32 @@ describe("defaultGameName", () => {
     expect(defaultGameName("match", sunday, "en-GB")).toBe("Match, Sun 4 Oct")
   })
 
+  it("names a Team Americano Team Americano", () => {
+    expect(defaultGameName("teams", sunday, "en-GB")).toBe("Team Americano, Sun 4 Oct")
+  })
+
   it("follows the phone's date order", () => {
     expect(defaultGameName("match", sunday, "en-US")).toBe("Match, Sun, Oct 4")
+  })
+})
+
+describe("sittingOut", () => {
+  it("lists each player sitting out by name in an Americano", () => {
+    const players = [
+      { id: "p1", name: "Ana" },
+      { id: "p2", name: "Ben" },
+    ]
+    expect(sittingOut(["p2", "p1"], players)).toEqual(["Ben", "Ana"])
+  })
+
+  it("lists each team sitting out by both partners' names in a Team Americano", () => {
+    const players = [
+      { id: "p1", name: "Ana", team: 1 },
+      { id: "p2", name: "Ben", team: 1 },
+      { id: "p3", name: "Cai", team: 2 },
+      { id: "p4", name: "Dee", team: 2 },
+    ]
+    expect(sittingOut(["p4", "p1", "p3", "p2"], players)).toEqual(["Cai & Dee", "Ana & Ben"])
   })
 })
 
@@ -356,12 +563,10 @@ describe("adding a player", () => {
     expect(addPlayer(t, "Ivy", "sameMatches", { newId: ids() }).rounds.slice(0, 3)).toEqual(t.rounds.slice(0, 3))
   })
 
-  it("rebuilds from the round after a partly scored round", () => {
+  it("won't add a player while a round is partly scored", () => {
     const t = playing(8, 2, 7, 3)
     t.rounds[3].matches[0].score = { a: 10, b: 6 }
-    const added = addPlayer(t, "Ivy", "sameMatches", { newId: ids() })
-    expect(added.rounds.slice(0, 4)).toEqual(t.rounds.slice(0, 4))
-    expect(added.players.at(-1)?.joinedAt).toBe(4)
+    expect(addPlayerProblems(t, "Ivy")).toEqual(["Score all of round 4 first."])
   })
 
   it("plays the new player only in rebuilt rounds", () => {
@@ -379,10 +584,16 @@ describe("adding a player", () => {
     expect(addPlayer(playing(8, 2, 7, 3), "Ivy", "sameTime", { newId: ids() }).rounds).toHaveLength(7)
   })
 
+  it("says Same time leaves some with fewer matches when a 6th player joins 5 on 1 court, and Same matches doesn't", () => {
+    const choices = howLongAfterAdd(playing(5, 1, 5, 1))
+    expect(choices.sameTime.even).toBe(false)
+    expect(choices.sameMatches.even).toBe(true)
+  })
+
   it("shows the same rounds left as it makes", () => {
     const t = playing(8, 2, 7, 3)
     for (const howLong of ["sameTime", "sameMatches"] as const) {
-      expect(roundsLeftAfterAdd(t, howLong)).toBe(addPlayer(t, "Ivy", howLong, { newId: ids() }).rounds.length - 3)
+      expect(howLongAfterAdd(t)[howLong].rounds).toBe(addPlayer(t, "Ivy", howLong, { newId: ids() }).rounds.length - 3)
     }
   })
 
@@ -488,11 +699,25 @@ describe("removing a player", () => {
     expect(removePlayer(t, t.players[0].id, "sameTime", true).rounds).toHaveLength(9)
   })
 
+  it("says both choices end even when the player who sat out leaves 4 on 1 court", () => {
+    const t = playing(5, 1, 5, 1)
+    const choices = howLongAfterRemove(t, t.rounds[0].benched[0])
+    expect(choices.sameTime.even).toBe(true)
+    expect(choices.sameMatches.even).toBe(true)
+  })
+
+  it("says neither choice ends even when a player who played leaves 4 on 1 court: the one who sat out never catches up", () => {
+    const t = playing(5, 1, 5, 1)
+    const choices = howLongAfterRemove(t, t.rounds[0].matches[0].teamA[0])
+    expect(choices.sameTime.even).toBe(false)
+    expect(choices.sameMatches.even).toBe(false)
+  })
+
   it("shows the same rounds left as it makes", () => {
     const t = playing(8, 2, 7, 3)
     const id = t.players[0].id
     for (const howLong of ["sameTime", "sameMatches"] as const) {
-      expect(roundsLeftAfterRemove(t, id, howLong)).toBe(removePlayer(t, id, howLong, true).rounds.length - 3)
+      expect(howLongAfterRemove(t, id)[howLong].rounds).toBe(removePlayer(t, id, howLong, true).rounds.length - 3)
     }
   })
 
@@ -502,71 +727,10 @@ describe("removing a player", () => {
     expect(removePlayerProblems(once)).toEqual(["At least 4 players must stay in."])
   })
 
-  describe("from an unscored match in the partly scored round", () => {
-    // 9 players, 2 courts: round 4 has one match scored, one waiting, and one
-    // player sitting out.
-    function waitingRound() {
-      const t = playing(9, 2, 9, 3)
-      t.rounds[3].matches[0].score = { a: 10, b: 6 }
-      return t
-    }
-
-    it("removes them", () => {
-      const t = waitingRound()
-      expect(removePlayerProblems(t)).toEqual([])
-    })
-
-    it("puts the player sitting out in their place, so the other 3 keep their match", () => {
-      const t = waitingRound()
-      const match = t.rounds[3].matches[1]
-      const leaver = match.teamA[0]
-      const sub = t.rounds[3].benched[0]
-      const after = removePlayer(t, leaver, "sameTime", true).rounds[3]
-      expect(after.matches[1]).toEqual({ ...match, teamA: [sub, match.teamA[1]] })
-      expect(after.benched).toEqual([])
-    })
-
-    it("leaves the scored match in that round as it was", () => {
-      const t = waitingRound()
-      const after = removePlayer(t, t.rounds[3].matches[1].teamA[0], "sameTime", true)
-      expect(after.rounds[3].matches[0]).toEqual(t.rounds[3].matches[0])
-    })
-
-    it("puts in the player sitting out with the fewest games", () => {
-      // 10 players, 2 courts: two sit out round 4. Give one of them, `fewer`,
-      // a game less by swapping them out of an earlier match.
-      const t = playing(10, 2, 9, 3)
-      t.rounds[3].matches[0].score = { a: 10, b: 6 }
-      const games = (id: string) => t.rounds.slice(0, 3).filter((r) => placed({ ...t, rounds: [r] }, 0).includes(id)).length
-      const [fewer, more] = [...t.rounds[3].benched].sort((x, y) => games(x) - games(y))
-      const earlier = t.rounds.slice(0, 3).find((r) => placed({ ...t, rounds: [r] }, 0).includes(fewer) && r.benched.some((id) => id !== more))!
-      const swapIn = earlier.benched.find((id) => id !== more)!
-      for (const m of earlier.matches) {
-        m.teamA = m.teamA.map((id) => (id === fewer ? swapIn : id)) as typeof m.teamA
-        m.teamB = m.teamB.map((id) => (id === fewer ? swapIn : id)) as typeof m.teamB
-      }
-      earlier.benched = earlier.benched.map((id) => (id === swapIn ? fewer : id))
-
-      const after = removePlayer(t, t.rounds[3].matches[1].teamB[0], "sameTime", true).rounds[3]
-      expect(placed({ ...t, rounds: [after] }, 0)).toContain(fewer)
-      expect(after.benched).toEqual([more])
-    })
-
-    it("drops the match when nobody sits out, and the other 3 sit out instead", () => {
-      const t = playing(8, 2, 7, 3)
-      t.rounds[3].matches[0].score = { a: 10, b: 6 }
-      const match = t.rounds[3].matches[1]
-      const [leaver, ...others] = [...match.teamA, ...match.teamB]
-      const after = removePlayer(t, leaver, "sameTime", true).rounds[3]
-      expect(after.matches).toEqual([t.rounds[3].matches[0]])
-      expect([...after.benched].sort()).toEqual([...others].sort())
-    })
-  })
-
-  it("removes a player who sat out the partly scored round", () => {
+  it("won't remove a player while a round is partly scored", () => {
     const t = playing(9, 2, 9, 3)
     t.rounds[3].matches[0].score = { a: 10, b: 6 }
-    expect(removePlayerProblems(t)).toEqual([])
+    expect(removePlayerProblems(t)).toEqual(["Score all of round 4 first."])
   })
 
   it("won't remove a player once every round is scored", () => {
@@ -577,5 +741,249 @@ describe("removing a player", () => {
   it("won't remove a player once the tournament is finished", () => {
     const t = { ...playing(8, 2, 7, 7), finished: true }
     expect(removePlayerProblems(t)).toEqual(["The tournament is finished."])
+  })
+})
+
+// A Team Americano of `teams` teams on `courts`, the first `scored` rounds scored.
+// Players id1, id2 are team 1, id3, id4 team 2, and so on.
+function teamPlaying(teams: number, courts: number, roundCount: number, scored: number): Tournament {
+  const names = ["Ana", "Ben", "Cai", "Dee", "Eli", "Fay", "Gus", "Hal", "Ivy", "Jo", "Kim", "Lu", "Max", "Ned"].slice(0, 2 * teams)
+  const pairs = Array.from({ length: teams }, (_, i) => [names[2 * i], names[2 * i + 1]] as [string, string])
+  const t = createTeamTournament({ ...valid, playerNames: names, courts, roundCount }, pairs, { now: 0, newId: counter(), rng: () => 0.5 })
+  for (const round of t.rounds.slice(0, scored)) for (const m of round.matches) m.score = { a: 10, b: 6 }
+  return t
+}
+
+// Each match as two team numbers, and the teams sitting out, for one round.
+function teamsIn(t: Tournament, r: number) {
+  const team = new Map(t.players.map((p) => [p.id, p.team]))
+  return {
+    matches: t.rounds[r].matches.map((m) => [team.get(m.teamA[0]), team.get(m.teamB[0])]),
+    benched: [...new Set(t.rounds[r].benched.map((id) => team.get(id)))],
+  }
+}
+
+function newIds() {
+  let n = 0
+  return () => `new${++n}`
+}
+
+describe("adding a team", () => {
+  it("keeps every round with a score when a team is added", () => {
+    const t = teamPlaying(4, 2, 3, 1)
+    expect(addTeam(t, ["Ivy", "Jo"], "sameTime", { newId: newIds() }).rounds.slice(0, 1)).toEqual(t.rounds.slice(0, 1))
+  })
+
+  it("numbers the new team after the highest so far, both partners joining at the next open round", () => {
+    const added = addTeam(teamPlaying(4, 2, 3, 1), ["ivy", "Jo"], "sameTime", { newId: newIds() })
+    expect(added.players.slice(-2)).toEqual([
+      { id: "new1", name: "Ivy", joinedAt: 1, team: 5 },
+      { id: "new2", name: "Jo", joinedAt: 1, team: 5 },
+    ])
+  })
+
+  it("never gives a new team a removed team's number", () => {
+    const t = teamPlaying(4, 2, 3, 1)
+    const removed = removeTeam(t, 4, "sameTime", true)
+    const added = addTeam(removed, ["Ivy", "Jo"], "sameTime", { newId: newIds() })
+    expect(added.players.at(-1)?.team).toBe(5)
+  })
+
+  it("plays the new team in the remade rounds, always as one team", () => {
+    const added = addTeam(teamPlaying(4, 2, 3, 1), ["Ivy", "Jo"], "sameTime", { newId: newIds() })
+    for (let r = 1; r < added.rounds.length; r++) {
+      const { matches, benched } = teamsIn(added, r)
+      expect([...matches.flat(), ...benched].sort()).toEqual([1, 2, 3, 4, 5])
+      expect(matches.every(([a, b]) => a !== undefined && b !== undefined && a !== b)).toBe(true)
+    }
+  })
+
+  it("shows the same rounds left as it makes", () => {
+    const t = teamPlaying(4, 2, 3, 1)
+    for (const howLong of ["sameTime", "sameMatches"] as const) {
+      expect(howLongAfterAddTeam(t)[howLong].rounds).toBe(addTeam(t, ["Ivy", "Jo"], howLong, { newId: newIds() }).rounds.length - 1)
+    }
+  })
+
+  it("asks for both names, different from each other and from everyone still in", () => {
+    const t = teamPlaying(3, 1, 3, 1)
+    expect(addTeamProblems(t, ["Ivy", " "])).toEqual(["Type both names."])
+    expect(addTeamProblems(t, ["Ivy", "ivy"])).toEqual(["Give the two players different names."])
+    expect(addTeamProblems(t, ["Ivy", "Ana"])).toEqual(["Ana is taken in this tournament. Pick another name."])
+    expect(addTeamProblems(t, ["Ivy", "Jo"])).toEqual([])
+  })
+
+  it("won't add a team once every round is scored", () => {
+    expect(addTeamProblems(teamPlaying(3, 1, 3, 3), ["Ivy", "Jo"])).toEqual(["All rounds are played. Finish the tournament."])
+  })
+})
+
+describe("adding one player to a team game", () => {
+  it("won't add a single player to a team game", () => {
+    expect(addPlayerProblems(teamPlaying(4, 2, 3, 1), "Ivy")).toEqual(["Add a whole team."])
+  })
+})
+
+describe("removing a team", () => {
+  it("won't remove a single player from a team game", () => {
+    expect(removePlayerProblems(teamPlaying(4, 2, 3, 1))).toEqual(["Remove the whole team."])
+  })
+
+  it("won't remove a team below 2", () => {
+    expect(removeTeamProblems(teamPlaying(2, 1, 3, 1))).toEqual(["At least 2 teams must stay in."])
+    expect(removeTeamProblems(teamPlaying(3, 1, 3, 1))).toEqual([])
+  })
+
+  it("marks both partners as left, with the same points choice", () => {
+    const removed = removeTeam(teamPlaying(4, 2, 3, 1), 2, "sameTime", false)
+    expect(removed.players.filter((p) => p.left)).toEqual([
+      { id: "id3", name: "Cai", team: 2, left: { scaleUp: false } },
+      { id: "id4", name: "Dee", team: 2, left: { scaleUp: false } },
+    ])
+  })
+
+  it("keeps every round with a score, and never places the team in a remade round", () => {
+    const t = teamPlaying(5, 2, 5, 2)
+    const removed = removeTeam(t, 1, "sameTime", true)
+    expect(removed.rounds.slice(0, 2)).toEqual(t.rounds.slice(0, 2))
+    for (let r = 2; r < removed.rounds.length; r++) {
+      const { matches, benched } = teamsIn(removed, r)
+      expect([...matches.flat(), ...benched]).not.toContain(1)
+    }
+  })
+
+  it("shows the same rounds left as it makes", () => {
+    const t = teamPlaying(5, 2, 5, 2)
+    for (const howLong of ["sameTime", "sameMatches"] as const) {
+      expect(howLongAfterRemoveTeam(t, 3)[howLong].rounds).toBe(removeTeam(t, 3, howLong, true).rounds.length - 2)
+    }
+  })
+
+  it("won't add or remove a team while a round is partly scored", () => {
+    const t = teamPlaying(5, 2, 5, 1)
+    t.rounds[1].matches[0].score = { a: 10, b: 6 }
+    expect(addTeamProblems(t, ["Ivy", "Jo"])).toEqual(["Score all of round 2 first."])
+    expect(removeTeamProblems(t)).toEqual(["Score all of round 2 first."])
+  })
+})
+
+describe("previousSetup of a Team Americano", () => {
+  it("play again keeps the same teams", () => {
+    expect(previousSetup(teamPlaying(3, 1, 3, 1))).toMatchObject({
+      playerNames: ["Ana", "Ben", "Cai", "Dee", "Eli", "Fay"],
+      teams: [
+        ["Ana", "Ben"],
+        ["Cai", "Dee"],
+        ["Eli", "Fay"],
+      ],
+    })
+  })
+
+  it("leaves out a team that left, and keeps a team that joined", () => {
+    const t = removeTeam(addTeam(teamPlaying(3, 1, 3, 1), ["Ivy", "Jo"], "sameTime", { newId: newIds() }), 2, "sameTime", true)
+    expect(previousSetup(t).teams).toEqual([
+      ["Ana", "Ben"],
+      ["Eli", "Fay"],
+      ["Ivy", "Jo"],
+    ])
+  })
+
+  it("has no teams for a plain Americano", () => {
+    expect(previousSetup(playing(4, 1, 3, 1))).not.toHaveProperty("teams")
+  })
+})
+
+// Deterministic stand-in for Math.random (mulberry32).
+function seededRng(seed: number): Rng {
+  return () => {
+    seed = (seed + 0x6d2b79f5) | 0
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32
+  }
+}
+
+describe("a Team Americano through any mix of scores, teams joining and teams leaving", () => {
+  const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("")
+  const gap = (games: Map<string, number>) => Math.max(...games.values()) - Math.min(...games.values())
+
+  // Every rule a team game must keep after each change, whatever came before.
+  function expectTeamRules(t: Tournament, label: string) {
+    const team = new Map(t.players.map((p) => [p.id, p.team]))
+    const from = firstOpenRound(t)
+    const stillIn = t.players.filter((p) => !p.left)
+    t.rounds.forEach((round, r) => {
+      for (const { teamA, teamB } of round.matches) {
+        expect(team.get(teamA[0]), `${label}: partners stay together`).toBe(team.get(teamA[1]))
+        expect(team.get(teamB[0]), `${label}: partners stay together`).toBe(team.get(teamB[1]))
+        expect(team.get(teamA[0]), `${label}: a team never plays itself`).not.toBe(team.get(teamB[0]))
+      }
+      const benched = round.benched.map((id) => team.get(id))
+      for (const sitting of new Set(benched)) expect(benched.filter((n) => n === sitting), `${label}: partners sit out together`).toHaveLength(2)
+      if (r < from) return
+      const placed = [...round.matches.flatMap((m) => [...m.teamA, ...m.teamB]), ...round.benched]
+      expect(placed.sort(), `${label}: everyone still in is placed once in round ${r}`).toEqual(stillIn.map((p) => p.id).sort())
+      expect(round.matches, `${label}: courts in round ${r}`).toHaveLength(Math.min(t.courts, Math.floor(stillIn.length / 4)))
+    })
+    const kept = gap(gamesCounted(t.players, t.rounds.slice(0, from)))
+    expect(gap(gamesCounted(t.players, t.rounds)), `${label}: never further apart than the kept rounds left them`).toBeLessThanOrEqual(Math.max(1, kept))
+    expect(t.rounds.length - from, `${label}: rounds left`).toBeLessThanOrEqual(30)
+    expect(shownStandings(t, { final: true }), `${label}: one row per team`).toHaveLength(new Set(t.players.map((p) => p.team)).size)
+    expect(fromOnline(t.id, { game: toOnline(t) }), `${label}: the online copy comes back the same`).toEqual(t)
+  }
+
+  it("keeps every team rule after each change, in 40 games played at random", () => {
+    for (let seed = 0; seed < 40; seed++) {
+      const rng = seededRng(seed)
+      const teams = 2 + Math.floor(rng() * 6)
+      const names = LETTERS.slice(0, 2 * teams).map((l) => l + l.toLowerCase())
+      const pairs = Array.from({ length: teams }, (_, i) => [names[2 * i], names[2 * i + 1]] as [string, string])
+      let ids = 0
+      const newId = () => `p${++ids}`
+      const courts = Math.max(1, Math.min(1 + Math.floor(rng() * 3), Math.floor(teams / 2)))
+      let t = createTeamTournament({ ...valid, playerNames: names, courts, roundCount: 2 + Math.floor(rng() * 6) }, pairs, { now: 0, newId, rng })
+      for (let step = 0; step < 8; step++) {
+        const roll = rng()
+        // Score a match in the first round not fully scored.
+        const r = t.rounds.findIndex((round) => round.matches.some((m) => m.score === null))
+        const waiting = t.rounds[r]?.matches.filter((m) => m.score === null) ?? []
+        if (roll < 0.4 && waiting.length > 0) {
+          t = setScore(t, r, waiting[Math.floor(rng() * waiting.length)].court, { a: 10, b: 6 })
+        } else if (roll < 0.7) {
+          const joining: [string, string] = [`New${seed}x${step}a`, `New${seed}x${step}b`]
+          if (addTeamProblems(t, joining).length === 0) t = addTeam(t, joining, rng() < 0.5 ? "sameTime" : "sameMatches", { newId, rng })
+        } else if (removeTeamProblems(t).length === 0) {
+          const inTeams = [...new Set(t.players.filter((p) => !p.left).map((p) => p.team!))]
+          t = removeTeam(t, inTeams[Math.floor(rng() * inTeams.length)], rng() < 0.5 ? "sameTime" : "sameMatches", rng() < 0.5, rng)
+        }
+        expectTeamRules(t, `seed ${seed}, step ${step}`)
+      }
+    }
+  })
+})
+
+describe("team slots through any mix of edits", () => {
+  it("never holds a name twice or a name no longer entered, with a card for every two players", () => {
+    const pool = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("").map((l) => l + l.toLowerCase())
+    for (let seed = 0; seed < 200; seed++) {
+      const rng = seededRng(seed)
+      let names = pool.slice(0, 4 + Math.floor(rng() * 8))
+      let slots = rng() < 0.5 ? randomTeams(names, rng) : fitTeams([], names)
+      for (let step = 0; step < 20; step++) {
+        const roll = rng()
+        if (roll < 0.2) names = names.filter((_, i) => i !== Math.floor(rng() * names.length))
+        else if (roll < 0.35) names = [...names, `New${step}`]
+        slots = fitTeams(slots, names)
+        if (roll >= 0.35 && roll < 0.65 && slots.length > 0) slots = clearSlot(slots, Math.floor(rng() * slots.length), rng() < 0.5 ? 0 : 1)
+        const free = unteamed(slots, names)
+        const empty = slots.flatMap((card, i) => card.flatMap((n, j) => (n === null ? [[i, j as 0 | 1] as const] : [])))
+        if (roll >= 0.65 && free.length > 0 && empty.length > 0) slots = fillSlot(slots, empty[0][0], empty[0][1], free[0])
+
+        const placed = slots.flat().filter((n) => n !== null)
+        expect(new Set(placed).size).toBe(placed.length)
+        expect(placed.every((n) => names.includes(n))).toBe(true)
+        expect(slots).toHaveLength(Math.ceil(names.length / 2))
+      }
+    }
   })
 })

@@ -21,7 +21,8 @@ const americano = z.object({
   target: count,
   courts: count,
   // By player id. `order` is the player's place in the list. `left` and
-  // `joinedAt` only for players who left or joined mid game.
+  // `joinedAt` only for players who left or joined mid game, `team` only in
+  // a Team Americano.
   players: z.record(
     z.string(),
     z.object({
@@ -29,6 +30,7 @@ const americano = z.object({
       order: count,
       left: z.object({ scaleUp: z.boolean() }).optional(),
       joinedAt: count.optional(),
+      team: count.optional(),
     }),
   ),
   rounds: z.array(
@@ -106,9 +108,15 @@ export function toOnline(event: SavedEvent): OnlineGame {
     courts,
     // Firestore refuses a field set to undefined, so these are left out.
     players: Object.fromEntries(
-      players.map(({ id, name, left, joinedAt }, order) => [
+      players.map(({ id, name, left, joinedAt, team }, order) => [
         id,
-        { name, order, ...(left && { left }), ...(joinedAt !== undefined && { joinedAt }) },
+        {
+          name,
+          order,
+          ...(left && { left }),
+          ...(joinedAt !== undefined && { joinedAt }),
+          ...(team !== undefined && { team }),
+        },
       ]),
     ),
     rounds: rounds.map((round) => ({
@@ -141,20 +149,21 @@ export function fromOnline(id: string, document: { game?: unknown; json?: unknow
     // Firestore hands a map back in any order. A number missing in the
     // middle leaves no gap: the points after it move up.
     const numbers = Object.keys(points).sort((a, b) => Number(a) - Number(b))
-    return { version: 3, id, ...rest, teams: [teams[0], teams[1]], points: numbers.map((number) => points[number]) }
+    return { version: 4, id, ...rest, teams: [teams[0], teams[1]], points: numbers.map((number) => points[number]) }
   }
   const { players, rounds, scores, ...rest } = game
   return {
-    version: 3,
+    version: 4,
     id,
     ...rest,
     players: Object.entries(players)
       .sort(([, a], [, b]) => a.order - b.order)
-      .map(([playerId, { name, left, joinedAt }]) => ({
+      .map(([playerId, { name, left, joinedAt, team }]) => ({
         id: playerId,
         name,
         ...(left && { left }),
         ...(joinedAt !== undefined && { joinedAt }),
+        ...(team !== undefined && { team }),
       })),
     rounds: rounds.map((round, r) => ({
       matches: round.matches.map((m) => ({ ...m, score: scoreFor(m, scores[scoreName(r, m.court)]) })),

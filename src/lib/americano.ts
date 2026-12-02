@@ -50,28 +50,49 @@ export interface SameMatchesInput {
 // game a round at most. A count within a round of the target where
 // everyone ends level wins; failing that, the count closest to the target
 // that leaves nobody more than one game apart; failing that, every round
-// allowed. Ties go to more rounds. At least 1 round.
+// allowed when more rounds bring everyone closer, or the count closest to
+// the target when they can't (nobody sits out, so the gap never closes).
+// Ties go to more rounds. At least 1 round.
 export function sameMatchesRounds({ games, places, before, maxRounds }: SameMatchesInput): number {
   const due = (before.rounds * before.places) / before.players
   const target = (due * games.length) / places
   const counts = [...games]
   const level: number[] = []
   const oneApart: number[] = []
+  let firstGap = Infinity
+  let lastGap = Infinity
   for (let rounds = 1; rounds <= maxRounds; rounds++) {
-    counts.sort((x, y) => x - y)
-    for (let i = 0; i < places; i++) counts[i]++
+    playRound(counts, places)
     const gap = Math.max(...counts) - Math.min(...counts)
     if (gap === 0 && Math.abs(rounds - target) <= 1) level.push(rounds)
     if (gap <= 1) oneApart.push(rounds)
+    if (rounds === 1) firstGap = gap
+    lastGap = gap
   }
   const closest = (options: number[]) =>
     options.reduce((best, n) => (Math.abs(n - target) <= Math.abs(best - target) ? n : best))
   if (level.length > 0) return closest(level)
   if (oneApart.length > 0) return closest(oneApart)
-  return maxRounds
+  if (lastGap < firstGap) return maxRounds
+  return Math.min(maxRounds, Math.max(1, Math.round(target)))
 }
 
-function gcd(a: number, b: number): number {
+// Whether everyone ends on the same number of games after `rounds` more
+// rounds, played out as in sameMatchesRounds.
+export function endsEven(games: number[], places: number, rounds: number): boolean {
+  const counts = [...games]
+  for (let r = 0; r < rounds; r++) playRound(counts, places)
+  return Math.max(...counts) === Math.min(...counts)
+}
+
+// One round as the bench plays it: the `places` players with the fewest
+// games play. Changes `counts`.
+function playRound(counts: number[], places: number) {
+  counts.sort((x, y) => x - y)
+  for (let i = 0; i < places; i++) counts[i]++
+}
+
+export function gcd(a: number, b: number): number {
   return b === 0 ? a : gcd(b, a % b)
 }
 

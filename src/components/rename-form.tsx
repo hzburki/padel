@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { renameProblems, repeatedNames } from "@/lib/tournament"
 import type { Tournament } from "@/lib/types"
-import { NameTaken } from "./new-tournament-screen"
+import { NameTaken } from "./name-taken"
 
 // Edit the tournament's name and its players' names, shown in a sheet.
 // Once the tournament is finished only its own name can change.
@@ -47,6 +47,12 @@ export function RenameForm({
       <div className="space-y-2">
         {playerNames.map((n, i) => (
           <div key={tournament.players[i].id}>
+            {/* In a Team Americano the partners sit under their team's number. */}
+            {tournament.players[i].team !== undefined && tournament.players[i].team !== tournament.players[i - 1]?.team && (
+              <p className={`mb-2 px-1 text-sm font-semibold text-muted-foreground ${i > 0 ? "mt-4" : ""}`}>
+                Team {tournament.players[i].team}
+              </p>
+            )}
             <Input
               value={n}
               disabled={locked}

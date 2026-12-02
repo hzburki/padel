@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronRight, CircleDashed, MonitorDown, Plus, Podium, Repeat, Smartphone } from "lucide-react"
+import { ChevronDown, ChevronRight, CircleDashed, MonitorDown, Plus, Podium, Repeat, Smartphone, Users } from "lucide-react"
 import { useEffect, useState, type ReactNode } from "react"
 import type { Route } from "@/App"
 import { Button } from "@/components/ui/button"
@@ -6,20 +6,21 @@ import { formatSets, replay, teamName } from "@/lib/set-match"
 import { previousMatchSetup } from "@/lib/set-match-setup"
 import { followedFromHome } from "@/lib/broadcast"
 import { openGame } from "@/lib/live"
-import { computeStandings, formatPoints, joinNames, keptAsScored, winners } from "@/lib/standings"
+import { formatPoints, joinNames, rowNames, shownStandings, winners } from "@/lib/standings"
 import { listTournaments, onChangedElsewhere } from "@/lib/storage"
-import { currentRoundIndex, previousSetup, unscoredMatchCount } from "@/lib/tournament"
+import { currentRoundIndex, isTeamGame, previousSetup, unscoredMatchCount } from "@/lib/tournament"
 import type { SavedEvent, SetMatch, Tournament } from "@/lib/types"
-import { BallIcon } from "./ball-icon"
-import { CourtIcon } from "./court-icon"
-import { CourtLines } from "./court-lines"
-import { InstallBanner, InstallHelp } from "./install-banner"
-import { canInstall, isPhone, useInstallPrompt } from "./install-prompt"
-import { LiveBadge } from "./live-badge"
-import { Screen } from "./screen"
-import { SharedTag } from "./shared-tag"
-import { Sheet } from "./sheet"
-import { useIsTopScreen, useNav } from "./nav"
+import { BallIcon } from "@/components/ball-icon"
+import { CourtIcon } from "@/components/court-icon"
+import { CourtLines } from "@/components/court-lines"
+import { InstallBanner, InstallHelp } from "@/components/install-banner"
+import { canInstall, isPhone, useInstallPrompt } from "@/components/install-prompt"
+import { LiveBadge } from "@/components/live-badge"
+import { Screen } from "@/components/screen"
+import { SharedTag } from "@/components/shared-tag"
+import { Select } from "@/components/ui/select"
+import { Sheet } from "@/components/ui/sheet"
+import { useIsTopScreen, useNav } from "@/components/nav"
 
 export function TournamentListScreen() {
   const nav = useNav<Route>()
@@ -135,25 +136,16 @@ export function TournamentListScreen() {
           {/* Room under the filter for a Live badge on the first row. */}
           <div className="mb-5 flex items-center gap-3 px-1">
             <h2 className="flex-1 text-[1.375rem] type-display">History</h2>
-            {/* The phone's own picker behind a pill: nothing to build or to
-                get wrong on a small screen. */}
-            <span className="relative">
-              <select
-                aria-label="Show"
-                value={filter}
-                onChange={(e) => setFilter(e.target.value as typeof filter)}
-                className="h-11 appearance-none rounded-full bg-secondary pr-8 pl-3.5 text-sm text-primary outline-none type-label focus-visible:shadow-[inset_0_0_0_2px_var(--primary)]"
-              >
-                <option value="all">All</option>
-                <option value="americano">Americano</option>
-                <option value="match">Matches</option>
-              </select>
-              <ChevronDown
-                className="pointer-events-none absolute top-1/2 right-2.5 size-4 -translate-y-1/2 text-primary"
-                strokeWidth={2.5}
-                aria-hidden
-              />
-            </span>
+            <Select
+              label="Show"
+              options={[
+                ["all", "All"],
+                ["americano", "Americano"],
+                ["match", "Matches"],
+              ]}
+              value={filter}
+              onChange={setFilter}
+            />
           </div>
           {listed.length === 0 && (
             <p className="px-1 text-muted-foreground">
@@ -287,11 +279,8 @@ function PlayingNow({ tournament, onOpen }: { tournament: Tournament; onOpen: ()
   const total = tournament.rounds.length
   const current = currentRoundIndex(tournament)
   const allScored = unscoredMatchCount(tournament) === 0
-  const rows = computeStandings(
-    tournament.players.map((p) => p.id),
-    tournament.rounds,
-  )
-  const nameOf = new Map(tournament.players.map((p) => [p.id, p.name]))
+  const rows = shownStandings(tournament)
+  const nameOf = rowNames(tournament.players)
   const leaders = winners(rows)
   const leaderPoints = rows[0]?.points ?? 0
 
@@ -414,7 +403,8 @@ function FirstTournament() {
 function HistoryRow({ event, onOpen }: { event: SavedEvent; onOpen: () => void }) {
   const date = new Date(event.createdAt)
   const match = event.kind === "match"
-  const Icon = match ? CourtIcon : Podium
+  const teams = !match && isTeamGame(event)
+  const Icon = match ? CourtIcon : teams ? Users : Podium
   return (
     <button type="button" onClick={onOpen} className="flex w-full items-center gap-3 py-3.5 pr-2 pl-3.5 text-left active:bg-muted [li:first-child>&]:rounded-t-[calc(1.5rem-1.5px)] [li:last-child>&]:rounded-b-[calc(1.5rem-1.5px)]">
       {/* The tile says what kind of game it was: lime for a match. */}
@@ -423,7 +413,7 @@ function HistoryRow({ event, onOpen }: { event: SavedEvent; onOpen: () => void }
           match ? "bg-accent text-accent-foreground" : "bg-secondary text-primary"
         }`}
       >
-        <Icon className="size-6" strokeWidth={2.5} aria-label={match ? "Match" : "Americano"} />
+        <Icon className="size-6" strokeWidth={2.5} aria-label={match ? "Match" : teams ? "Team Americano" : "Americano"} />
       </span>
       <span className="min-w-0 flex-1">
         <span className="block truncate text-lg type-label">{event.name}</span>
@@ -478,20 +468,15 @@ function MatchStatus({ match }: { match: SetMatch }) {
 
 function Status({ tournament }: { tournament: Tournament }) {
   if (tournament.finished) {
-    const rows = computeStandings(
-      tournament.players.map((p) => p.id),
-      tournament.rounds,
-      { final: true, notScaled: keptAsScored(tournament.players) },
-    )
-    const nameOf = new Map(tournament.players.map((p) => [p.id, p.name]))
-    const won = winners(rows)
+    const nameOf = rowNames(tournament.players)
+    const won = winners(shownStandings(tournament, { final: true }))
     return won.length > 0 ? <>🏆 {joinNames(won.map((id) => nameOf.get(id) ?? ""))}</> : <>Finished</>
   }
   const current = currentRoundIndex(tournament)
   return (
     <>
-      Round {Math.min(current + 1, tournament.rounds.length)} of {tournament.rounds.length}, {tournament.players.length}{" "}
-      players
+      Round {Math.min(current + 1, tournament.rounds.length)} of {tournament.rounds.length},{" "}
+      {isTeamGame(tournament) ? `${tournament.players.length / 2} teams` : `${tournament.players.length} players`}
     </>
   )
 }

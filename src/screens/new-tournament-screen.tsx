@@ -1,43 +1,59 @@
-import { ChevronDown, Minus, Plus, TriangleAlert, X } from "lucide-react"
+import { Plus, TriangleAlert, X } from "lucide-react"
 import { useRef, useState, type ReactNode } from "react"
 import type { Route } from "@/App"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { gamesSplit, suggestedRoundCount, type GamesSplit } from "@/lib/americano"
 import { courtsInPlay } from "@/lib/bench"
+import { suggestedTeamRounds } from "@/lib/team-schedule"
 import { MAX_TARGET, MIN_TARGET } from "@/lib/scoring"
 import { randomId } from "@/lib/ids"
 import { requestPersistentStorage, saveTournament } from "@/lib/storage"
 import {
   cleanPlayerName,
   cleanPlayerNames,
+  createTeamTournament,
   createTournament,
   defaultGameName,
+  fitTeams,
   MAX_ROUNDS,
   maxCourts,
   MIN_PLAYERS,
   type PreviousSetup,
   repeatedNames,
   setupProblems,
+  teamSetupProblems,
+  TEAMS_OF_TWO,
+  type TeamSlots,
 } from "@/lib/tournament"
 import type { ScoringMode } from "@/lib/types"
-import { Screen } from "./screen"
-import { Segmented } from "./segmented"
-import { Sheet } from "./sheet"
-import { useBackHandler, useNav } from "./nav"
+import { Hint, Section } from "@/components/ui/section"
+import { NameTaken } from "@/components/name-taken"
+import { TeamPicker } from "@/components/team-picker"
+import { ConfirmSheet } from "@/components/ui/confirm-sheet"
+import { Screen } from "@/components/screen"
+import { Stepper } from "@/components/ui/stepper"
+import { Segmented } from "@/components/ui/segmented"
+import { Sheet } from "@/components/ui/sheet"
+import { useBackHandler, useNav } from "@/components/nav"
 
 
 export function NewTournamentScreen({
   from,
   top,
   active = true,
+  teamGame = false,
 }: {
   from?: PreviousSetup
   top?: ReactNode // shown above the first field
   active?: boolean // false while the match form is showing instead
+  teamGame?: boolean // a Team Americano: fixed pairs
 }) {
   const nav = useNav<Route>()
-  const [name, setName] = useState(() => defaultGameName("americano", new Date()))
+  // Follows the kind of game until the organiser types a name of their own.
+  const [typedName, setName] = useState<string | null>(null)
+  const [today] = useState(() => new Date())
+  const name = typedName ?? defaultGameName(teamGame ? "teams" : "americano", today)
   const [players, setPlayers] = useState<string[]>(from?.playerNames ?? [])
   const [draft, setDraft] = useState("")
   const [draftTaken, setDraftTaken] = useState(false) // the name just tried is already in the list
@@ -54,6 +70,9 @@ export function NewTournamentScreen({
   const [startFailed, setStartFailed] = useState(false)
   const [confirmDiscard, setConfirmDiscard] = useState(false)
   const [pickTarget, setPickTarget] = useState(false)
+  // The team cards, null until Random teams or Pick teams is tapped. Play
+  // again starts with the same teams.
+  const [slots, setSlots] = useState<TeamSlots | null>(from?.teams ?? null)
   const draftRef = useRef<HTMLInputElement>(null)
 
   // The typed-but-not-added name still counts, so nobody gets lost. One
@@ -61,15 +80,26 @@ export function NewTournamentScreen({
   const names = cleanPlayerNames(draftTaken ? players : [...players, draft])
   const courtLimit = maxCourts(names.length)
   const usedCourts = Math.min(courts, courtLimit)
-  const suggested = names.length >= MIN_PLAYERS ? suggestedRoundCount(names.length, usedCourts) : 1
+  // In a team game the cards follow the name list: a removed name leaves its
+  // slot empty, a new one is in no team.
+  const teams = slots && fitTeams(slots, names)
+  // Enough players to speak of who sits out and how many rounds. In a team
+  // game an odd count would mean half a team, so it waits for an even one.
+  const halfTeam = teamGame && names.length >= MIN_PLAYERS && names.length % 2 !== 0
+  const enough = names.length >= MIN_PLAYERS && !halfTeam
+  const suggested = !enough
+    ? 1
+    : teamGame
+      ? suggestedTeamRounds(names.length / 2, usedCourts)
+      : suggestedRoundCount(names.length, usedCourts)
   const roundCount = roundsChosen ?? suggested
 
   const input = { name, playerNames: names, courts: usedCourts, target, scoringMode, roundCount }
-  const problems = setupProblems(input)
+  const problems = teamGame ? teamSetupProblems(input, teams) : setupProblems(input)
   const split = gamesSplit(names.length, usedCourts, roundCount)
   // How the chosen round count differs from the suggested one, if it does.
   const roundsOff: RoundsOff | null =
-    names.length < MIN_PLAYERS || roundCount === suggested
+    !enough || roundCount === suggested
       ? null
       : split.playersWithFewer > 0
         ? "uneven"
@@ -104,7 +134,10 @@ export function NewTournamentScreen({
     // moment with many players.
     setTimeout(async () => {
       try {
-        const tournament = createTournament(input, { now: Date.now(), newId: randomId })
+        const deps = { now: Date.now(), newId: randomId }
+        const tournament = teamGame
+          ? createTeamTournament(input, teams as [string, string][], deps)
+          : createTournament(input, deps)
         await saveTournament(tournament)
         nav.replace({ name: "tournament", id: tournament.id })
       } catch {
@@ -128,7 +161,8 @@ export function NewTournamentScreen({
               The tournament couldn't be saved on this phone. Try again.
             </p>
           )}
-          {problems.length > 0 && names.length > 0 && (
+          {/* Half a team is said in the Teams section, once teams are asked for. */}
+          {problems.length > 0 && names.length > 0 && problems[0] !== TEAMS_OF_TWO && (
             <p className="text-center text-sm text-muted-foreground">{problems[0]}</p>
           )}
           <Button
@@ -208,6 +242,12 @@ export function NewTournamentScreen({
         {draftTaken && <NameTaken name={draft} />}
       </Section>
 
+      {teamGame && names.length >= MIN_PLAYERS && (
+        <Section title="Teams" count={teams && !halfTeam ? teams.length : undefined}>
+          <TeamPicker names={names} teams={teams} pairProblem={halfTeam ? TEAMS_OF_TWO : null} onChange={setSlots} />
+        </Section>
+      )}
+
       <Section title="Courts">
         <Stepper
           value={usedCourts}
@@ -219,10 +259,14 @@ export function NewTournamentScreen({
           }}
           unit={(n) => (n === 1 ? "court" : "courts")}
         />
-        {names.length >= MIN_PLAYERS && (
+        {enough && (
           <Hint>
             {courtsInPlay(names.length, usedCourts) === 1 ? "1 match" : `${playing / 4} matches`} at a time
-            {sitting > 0 ? `, ${sitting} sitting out each round.` : ", nobody sits out."}
+            {sitting === 0
+              ? ", nobody sits out."
+              : teamGame
+                ? `, ${sitting / 2} ${sitting === 2 ? "team" : "teams"} sitting out each round.`
+                : `, ${sitting} sitting out each round.`}
           </Hint>
         )}
       </Section>
@@ -260,7 +304,7 @@ export function NewTournamentScreen({
           max={MAX_ROUNDS}
           onChange={(n) => {
             setRoundsChosen(n)
-            if (!roundsWarned && names.length >= MIN_PLAYERS && n !== suggested) {
+            if (!roundsWarned && enough && n !== suggested) {
               setRoundsWarned(true)
               setWarnRounds("rounds")
             }
@@ -271,10 +315,16 @@ export function NewTournamentScreen({
         {roundsOff && (
           <Hint>
             {roundsOff === "uneven"
-              ? `${split.playersWithFewer} ${split.playersWithFewer === 1 ? "player plays" : "players play"} one match fewer.`
+              ? teamGame
+                ? `${split.playersWithFewer / 2} ${split.playersWithFewer === 2 ? "team plays" : "teams play"} one match fewer.`
+                : `${split.playersWithFewer} ${split.playersWithFewer === 1 ? "player plays" : "players play"} one match fewer.`
               : roundsOff === "fewer"
-                ? "Some pairs won't get to partner up."
-                : "Some pairs will partner up twice."}{" "}
+                ? teamGame
+                  ? "Some teams won't get to meet."
+                  : "Some pairs won't get to partner up."
+                : teamGame
+                  ? "Some teams will meet twice."
+                  : "Some pairs will partner up twice."}{" "}
             <button type="button" className="-my-3 inline-block py-3 font-medium text-primary" onClick={() => setRoundsChosen(null)}>
               Use {suggested} rounds
             </button>
@@ -306,33 +356,26 @@ export function NewTournamentScreen({
         </div>
       </Sheet>
 
-      <Sheet open={confirmDiscard} onClose={() => setConfirmDiscard(false)}>
-        <p className="text-2xl type-display">Discard this tournament?</p>
-        <p className="mt-1 text-muted-foreground">
-          The {names.length} {names.length === 1 ? "player" : "players"} you added won't be saved.
-        </p>
-        <div className="mt-5 grid grid-cols-2 gap-2">
-          <Button variant="ghost" size="lg" className="px-3" onClick={() => setConfirmDiscard(false)}>
-            Keep editing
-          </Button>
-          <Button
-            variant="destructive"
-            size="lg"
-            className="px-3"
-            onClick={() => {
-              setConfirmDiscard(false)
-              nav.back({ force: true })
-            }}
-          >
-            Discard
-          </Button>
-        </div>
-      </Sheet>
+      <ConfirmSheet
+        open={confirmDiscard}
+        onClose={() => setConfirmDiscard(false)}
+        title="Discard this tournament?"
+        cancelLabel="Keep editing"
+        confirmLabel="Discard"
+        onConfirm={() => {
+          setConfirmDiscard(false)
+          nav.back({ force: true })
+        }}
+        destructive
+      >
+        The {names.length} {names.length === 1 ? "player" : "players"} you added won't be saved.
+      </ConfirmSheet>
 
       <Sheet open={warnRounds !== null && roundsOff !== null} onClose={() => setWarnRounds(null)}>
         {roundsOff && (
           <RoundsWarning
             off={roundsOff}
+            teamGame={teamGame}
             playerCount={names.length}
             pairsPerRound={playing / 2}
             roundCount={roundCount}
@@ -358,6 +401,7 @@ type RoundsOff = "uneven" | "fewer" | "more"
 // warning, with the numbers behind it one tap away.
 function RoundsWarning({
   off,
+  teamGame,
   playerCount,
   pairsPerRound,
   roundCount,
@@ -369,6 +413,7 @@ function RoundsWarning({
   acceptLabel,
 }: {
   off: RoundsOff
+  teamGame: boolean
   playerCount: number
   pairsPerRound: number
   roundCount: number
@@ -380,25 +425,39 @@ function RoundsWarning({
   acceptLabel: string
 }) {
   const [details, setDetails] = useState(false)
-  const { fewer, more: others, playersWithFewer: n } = split
+  const { fewer, more: others } = split
   const matches = (k: number) => `${k} ${k === 1 ? "match" : "matches"}`
-  const pairs = (playerCount * (playerCount - 1)) / 2
-  const onCourt = roundCount * pairsPerRound
+  // In a team game the sums are of teams and the matches between them, not
+  // of players and partners.
+  const n = teamGame ? split.playersWithFewer / 2 : split.playersWithFewer
+  const unit = (k: number) => (teamGame ? (k === 1 ? "team" : "teams") : k === 1 ? "player" : "players")
+  const count = teamGame ? playerCount / 2 : playerCount
+  const perRound = teamGame ? pairsPerRound / 2 : pairsPerRound
+  const pairs = (count * (count - 1)) / 2
+  const onCourt = roundCount * perRound
   const examplePoints = fewer * 10
   const scaled = Math.round((examplePoints * others) / Math.max(fewer, 1))
 
   const title =
     off === "uneven"
-      ? `${n} ${n === 1 ? "player" : "players"} will play one match fewer`
+      ? `${n} ${unit(n)} will play one match fewer`
       : off === "fewer"
-        ? "Not everyone gets to partner up"
-        : "Some pairs will partner up twice"
+        ? teamGame
+          ? "Not every team gets to meet"
+          : "Not everyone gets to partner up"
+        : teamGame
+          ? "Some teams will meet twice"
+          : "Some pairs will partner up twice"
   const message =
     off === "uneven"
       ? "Their points get scaled up at the end to keep it fair."
       : off === "fewer"
-        ? "There aren't enough rounds for everyone to play together once."
-        : "There are more rounds than there are partners to go round."
+        ? teamGame
+          ? "There aren't enough rounds for every team to play every other once."
+          : "There aren't enough rounds for everyone to play together once."
+        : teamGame
+          ? "There are more rounds than there are teams to meet."
+          : "There are more rounds than there are partners to go round."
 
   return (
     <div className="text-center">
@@ -422,7 +481,7 @@ function RoundsWarning({
               <div className="overflow-hidden rounded-lg border bg-card">
                 <div className="flex items-center justify-between px-4 py-3">
                   <span className="text-muted-foreground">
-                    {n} {n === 1 ? "player" : "players"}
+                    {n} {unit(n)}
                   </span>
                   <span className="font-semibold">{matches(fewer)}</span>
                 </div>
@@ -432,11 +491,19 @@ function RoundsWarning({
                 </div>
               </div>
               <p className="mt-3 text-sm text-muted-foreground">
-                With {roundCount} rounds the sit-outs don't come out even. At the end, players with fewer matches get
+                With {roundCount} rounds the sit-outs don't come out even. At the end, {unit(2)} with fewer matches get
                 their points scaled up as if they had played {others}: {examplePoints} points from {matches(fewer)}{" "}
                 counts as {scaled}.
               </p>
             </>
+          ) : teamGame ? (
+            <p className="text-sm text-muted-foreground">
+              {count} teams make {pairs} possible matches, and each round puts {perRound} of them on court.{" "}
+              {off === "fewer"
+                ? `${roundCount} rounds leave at least ${pairs - onCourt} matches unplayed.`
+                : `${roundCount} rounds fit ${onCourt}, so at least ${onCourt - pairs} matches repeat.`}{" "}
+              {suggested} rounds gives room for every team to play every other once.
+            </p>
           ) : (
             <p className="text-sm text-muted-foreground">
               {playerCount} players make {pairs} possible pairs, and each round puts {pairsPerRound} of them on court.{" "}
@@ -452,92 +519,6 @@ function RoundsWarning({
           See details
         </button>
       )}
-    </div>
-  )
-}
-
-export function Section({ title, count, children }: { title: string; count?: number; children: ReactNode }) {
-  return (
-    <section className="mt-8 first:mt-3">
-      <h2 className="mb-3 flex items-baseline gap-2 px-1 text-[1.375rem] type-display">
-        {title}
-        {count !== undefined && <span className="text-primary">{count}</span>}
-      </h2>
-      {children}
-    </section>
-  )
-}
-
-// Sits under a name field holding a name another player already has.
-// `name` is as typed.
-export function NameTaken({ name }: { name: string }) {
-  return (
-    <p role="alert" className="mt-1.5 px-1 text-sm font-medium text-destructive">
-      {cleanPlayerName(name)} is already playing
-    </p>
-  )
-}
-
-export function Hint({ children }: { children: ReactNode }) {
-  return <p className="mt-2 px-1 text-sm text-muted-foreground">{children}</p>
-}
-
-// A setting with a big number in the middle: minus on the left, plus (the
-// usual move) filled on the right.
-export function Stepper({
-  value,
-  min,
-  max,
-  onChange,
-  unit,
-  onValueTap,
-}: {
-  value: number
-  min: number
-  max: number
-  onChange: (n: number) => void
-  unit: (n: number) => string
-  onValueTap?: () => void // makes the value itself a button (e.g. to open a picker)
-}) {
-  const step =
-    "flex size-14 shrink-0 items-center justify-center rounded-2xl transition-transform active:scale-90 disabled:bg-transparent disabled:text-muted-foreground/30 disabled:shadow-[inset_0_0_0_1.5px_var(--border)]"
-  const Value = onValueTap ? "button" : "div"
-  return (
-    <div className="flex items-center gap-2 rounded-3xl bg-card p-2 shadow-[inset_0_0_0_1.5px_var(--border)]">
-      <button
-        type="button"
-        aria-label="Fewer"
-        className={`${step} bg-secondary text-primary`}
-        disabled={value <= min}
-        onClick={() => onChange(value - 1)}
-      >
-        <Minus className="size-6" strokeWidth={2.75} />
-      </button>
-      <Value
-        {...(onValueTap ? { type: "button" as const, onClick: onValueTap } : {})}
-        className={`flex min-w-0 flex-1 flex-col items-center rounded-2xl py-1 ${onValueTap ? "active:bg-muted" : ""}`}
-      >
-        {/* Re-keyed so each change gives the number a small kick. */}
-        <span
-          key={value}
-          className="text-[3.5rem] leading-[0.9] type-display animate-in duration-200 zoom-in-90 motion-reduce:animate-none"
-        >
-          {value}
-        </span>
-        <span className="mt-0.5 flex items-center gap-0.5 text-sm font-medium text-muted-foreground">
-          {unit(value)}
-          {onValueTap && <ChevronDown className="size-3.5" strokeWidth={2.75} />}
-        </span>
-      </Value>
-      <button
-        type="button"
-        aria-label="More"
-        className={`${step} bg-primary text-primary-foreground`}
-        disabled={value >= max}
-        onClick={() => onChange(value + 1)}
-      >
-        <Plus className="size-6" strokeWidth={2.75} />
-      </button>
     </div>
   )
 }

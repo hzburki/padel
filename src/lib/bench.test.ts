@@ -92,6 +92,11 @@ describe("courtsInPlay", () => {
   it("caps matches at the number of courts when there are more players", () => {
     expect(courtsInPlay(12, 2)).toBe(2)
   })
+
+  it("fits 2 teams on a court when a court holds 2", () => {
+    expect(courtsInPlay(5, 3, 2)).toBe(2)
+    expect(courtsInPlay(7, 2, 2)).toBe(2)
+  })
 })
 
 describe("pickBench", () => {
@@ -112,6 +117,17 @@ describe("pickBench", () => {
     for (const n of [5, 6, 7]) {
       expect(pickBench(ids(n), countGamesPlayed(ids(n), []), 3)).toHaveLength(n % 4)
     }
+  })
+
+  it("benches the team that doesn't fit when 5 teams play on 2 courts of 2 teams each", () => {
+    const teams = ids(5)
+    const games = new Map(teams.map((id) => [id, 1]))
+    games.set("p4", 2)
+    expect(pickBench(teams, games, 2, Math.random, 2)).toEqual(["p4"])
+  })
+
+  it("benches one team when 7 teams play on 3 courts of 2 teams each", () => {
+    expect(pickBench(ids(7), countGamesPlayed(ids(7), []), 3, Math.random, 2)).toHaveLength(1)
   })
 
   it("benches the player with the most games when 5 are entered", () => {

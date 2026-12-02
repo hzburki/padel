@@ -4,15 +4,13 @@
 // stands between it and the game. Nothing goes to the hosted project.
 import { expect, test, type APIRequestContext } from "@playwright/test"
 import type { OnlineGame } from "../src/lib/online-game"
-import { emulatorsReady } from "./taps"
+import { body, emulatorsReady, type Fields } from "./taps"
 
 const AUTH = "http://localhost:9099/identitytoolkit.googleapis.com/v1/accounts:signUp?key=demo"
 const DOCS = "http://localhost:8080/v1/projects/demo-padel/databases/(default)/documents"
 const KEY = "k3y00000"
 
 type Phone = { uid: string; headers: { Authorization: string } }
-type Value = string | number | boolean | Value[] | { [name: string]: Value }
-type Fields = { [name: string]: Value }
 
 // The two kinds of game, as the app puts them online (toOnline).
 const americano = {
@@ -56,19 +54,6 @@ async function signIn(request: APIRequestContext): Promise<Phone> {
   const reply = await (await request.post(AUTH, { data: { returnSecureToken: true } })).json()
   return { uid: reply.localId, headers: { Authorization: `Bearer ${reply.idToken}` } }
 }
-
-// A value the way Firestore's REST API wants it. Every number here is a whole one.
-function value(of: Value): object {
-  if (typeof of === "string") return { stringValue: of }
-  if (typeof of === "boolean") return { booleanValue: of }
-  if (typeof of === "number") return { integerValue: String(of) }
-  if (Array.isArray(of)) return { arrayValue: { values: of.map(value) } }
-  return { mapValue: body(of) }
-}
-
-const body = (fields: Fields) => ({
-  fields: Object.fromEntries(Object.entries(fields).map(([name, of]) => [name, value(of)])),
-})
 
 // Writes the whole document, or only `only` of its fields: one of those
 // that `fields` leaves out is removed. True when the rules let it through.

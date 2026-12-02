@@ -1,5 +1,19 @@
 import { describe, expect, it } from "vitest"
-import { computeStandings, formatDiff, formatPoints, joinNames, keptAsScored, placesMovedByScaling, winners } from "./standings"
+import {
+  computeStandings,
+  finalStandings,
+  formatDiff,
+  formatPoints,
+  joinNames,
+  keptAsScored,
+  placesMovedByScaling,
+  playerNames,
+  rowNames,
+  shownPlacesMoved,
+  shownStandings,
+  teamStandings,
+  winners,
+} from "./standings"
 import type { Match, PlayerId, Round } from "./types"
 
 const ids = (n: number): PlayerId[] => Array.from({ length: n }, (_, i) => `p${i + 1}`)
@@ -186,6 +200,16 @@ describe("computeStandings", () => {
       ]
       expect(byId(computeStandings(ids(5), r, { final: true })).p4.points).toBe(10.5)
     })
+
+    it("counts 27 points from 3 games as exactly 63 when others played 7", () => {
+      // 27 × 7 ÷ 3 comes out as 63.00000000000001 in floating point, which
+      // would rank above a player with a plain 63 instead of tying.
+      const r: Round[] = [
+        ...Array.from({ length: 3 }, () => round(match("p2 p5", 9, 7, "p3 p4"))),
+        ...Array.from({ length: 4 }, () => round(match("p2 p1", 8, 8, "p3 p4"))),
+      ]
+      expect(byId(computeStandings(ids(5), r, { final: true })).p5.points).toBe(63)
+    })
   })
 })
 
@@ -242,5 +266,157 @@ describe("keptAsScored", () => {
       { id: "p4", name: "Dee", joinedAt: 2 },
     ]
     expect(keptAsScored(players)).toEqual(["p3"])
+  })
+})
+
+describe("finalStandings", () => {
+  it("scales up a player with fewer games but not a leaver who keeps their points as scored", () => {
+    const players = [
+      { id: "p1", name: "Ana" },
+      { id: "p2", name: "Ben" },
+      { id: "p3", name: "Cai" },
+      { id: "p4", name: "Dee" },
+      { id: "p5", name: "Eve", left: { scaleUp: false } },
+    ]
+    const rounds = [round(match("p1 p2", 6, 2, "p3 p4")), round(match("p1 p3", 5, 3, "p2 p5"))]
+    const points = new Map(finalStandings({ players, rounds }).map((r) => [r.playerId, r.points]))
+    expect(points.get("p4")).toBe(4) // 2 points from 1 game, when others played 2
+    expect(points.get("p5")).toBe(3) // 3 points from 1 game, kept as scored
+  })
+})
+
+describe("playerNames", () => {
+  it("looks up each player's name by id", () => {
+    const names = playerNames([
+      { id: "p1", name: "Ana" },
+      { id: "p2", name: "Ben" },
+    ])
+    expect(names.get("p2")).toBe("Ben")
+  })
+})
+
+describe("teamStandings", () => {
+  // Three teams: Ana & Ben (1), Cai & Dee (2), Eve & Fin (3).
+  const players = [
+    { id: "p1", name: "Ana", team: 1 },
+    { id: "p2", name: "Ben", team: 1 },
+    { id: "p3", name: "Cai", team: 2 },
+    { id: "p4", name: "Dee", team: 2 },
+    { id: "p5", name: "Eve", team: 3 },
+    { id: "p6", name: "Fin", team: 3 },
+  ]
+  const ids6 = players.map((p) => p.id)
+  const rounds = [
+    { matches: [match("p1 p2", 10, 6, "p3 p4")], benched: ["p5", "p6"] },
+    { matches: [match("p3 p4", 12, 4, "p5 p6")], benched: ["p1", "p2"] },
+  ]
+
+  it("shows one row per team, under its first partner", () => {
+    const rows = teamStandings(computeStandings(ids6, rounds), players)
+    expect(rows.map((r) => r.playerId)).toEqual(["p3", "p1", "p5"])
+  })
+
+  it("gives a team the points each partner scored, not both added up", () => {
+    const rows = teamStandings(computeStandings(ids6, rounds), players)
+    expect(rows.map((r) => r.points)).toEqual([18, 10, 4])
+    expect(rows.map((r) => r.played)).toEqual([2, 1, 1])
+  })
+
+  it("ranks teams 1, 2, 3, not by player places", () => {
+    const rows = teamStandings(computeStandings(ids6, rounds), players)
+    expect(rows.map((r) => r.rank)).toEqual([1, 2, 3])
+  })
+
+  it("gives teams tied on everything the same rank, and the next team the place after them", () => {
+    const tied = [{ matches: [match("p1 p2", 8, 8, "p3 p4")], benched: ["p5", "p6"] }]
+    const rows = teamStandings(computeStandings(ids6, tied), players)
+    expect(rows.map((r) => r.rank)).toEqual([1, 1, 3])
+  })
+
+  it("orders teams by head-to-head when points and difference are tied", () => {
+    // Ana & Ben and Cai & Dee both end on 12 points and +0; Cai & Dee beat them.
+    const h2h = [
+      { matches: [match("p3 p4", 5, 3, "p1 p2")], benched: ["p5", "p6"] },
+      { matches: [match("p1 p2", 9, 7, "p5 p6")], benched: ["p3", "p4"] },
+      { matches: [match("p3 p4", 7, 9, "p5 p6")], benched: ["p1", "p2"] },
+    ]
+    const rows = teamStandings(computeStandings(ids6, h2h), players)
+    expect(rows.map((r) => r.playerId)).toEqual(["p5", "p3", "p1"])
+    expect(rows[1].points).toBe(rows[2].points)
+  })
+
+  it("scales up a team that played fewer games in the final standings", () => {
+    const rows = teamStandings(finalStandings({ players, rounds }), players)
+    const points = new Map(rows.map((r) => [r.playerId, r.points]))
+    expect(points.get("p1")).toBe(20) // Ana & Ben: 10 from 1 game, when Cai & Dee played 2
+    expect(points.get("p5")).toBe(8)
+    expect(points.get("p3")).toBe(18)
+  })
+
+  it("a renamed player's team keeps its row and points", () => {
+    const renamed = players.map((p) => (p.id === "p2" ? { ...p, name: "Bea" } : p))
+    const before = teamStandings(computeStandings(ids6, rounds), players)
+    const after = teamStandings(computeStandings(ids6, rounds), renamed)
+    expect(after).toEqual(before)
+  })
+})
+
+describe("the standings shown for a game", () => {
+  const teams = [
+    { id: "p1", name: "Ana", team: 1 },
+    { id: "p2", name: "Ben", team: 1 },
+    { id: "p3", name: "Cai", team: 2 },
+    { id: "p4", name: "Dee", team: 2 },
+    { id: "p5", name: "Eve", team: 3 },
+    { id: "p6", name: "Fin", team: 3 },
+  ]
+  // Cai & Dee play twice; the others once each.
+  const rounds = [
+    { matches: [match("p1 p2", 10, 6, "p3 p4")], benched: ["p5", "p6"] },
+    { matches: [match("p3 p4", 12, 4, "p5 p6")], benched: ["p1", "p2"] },
+  ]
+
+  it("has one row per team in a Team Americano", () => {
+    expect(shownStandings({ players: teams, rounds }).map((r) => r.playerId)).toEqual(["p3", "p1", "p5"])
+  })
+
+  it("has one row per player in an Americano", () => {
+    const players = teams.map(({ id, name }) => ({ id, name }))
+    expect(shownStandings({ players, rounds })).toHaveLength(6)
+  })
+
+  it("scales teams with fewer games up only in the final standings", () => {
+    expect(shownStandings({ players: teams, rounds }).map((r) => r.points)).toEqual([18, 10, 4])
+    expect(shownStandings({ players: teams, rounds }, { final: true }).map((r) => r.points)).toEqual([20, 18, 8])
+  })
+
+  it("leaves a removed team set to Keep as scored out of the final scaling", () => {
+    const left = teams.map((p) => (p.team === 1 ? { ...p, left: { scaleUp: false } } : p))
+    const points = new Map(shownStandings({ players: left, rounds }, { final: true }).map((r) => [r.playerId, r.points]))
+    expect(points.get("p1")).toBe(10) // Ana & Ben: 10 from 1 game, kept as scored
+    expect(points.get("p5")).toBe(8) // Eve & Fin: 4 from 1 game, scaled to 2
+  })
+
+  it("names every player of a team after both partners", () => {
+    const names = rowNames(teams)
+    expect(names.get("p1")).toBe("Ana & Ben")
+    expect(names.get("p2")).toBe("Ana & Ben")
+    expect(names.get("p6")).toBe("Eve & Fin")
+  })
+
+  it("names players by their own name in an Americano", () => {
+    expect(rowNames([{ id: "p1", name: "Ana" }]).get("p1")).toBe("Ana")
+  })
+
+  it("counts the places a team moved through the scaling in teams, not players", () => {
+    // Unscaled: Cai & Dee 18, Ana & Ben 10. Scaled: Ana & Ben 20, one place up.
+    expect(shownPlacesMoved({ players: teams, rounds })).toEqual(
+      new Map([
+        ["p1", 1],
+        ["p2", 1],
+        ["p3", -1],
+        ["p4", -1],
+      ]),
+    )
   })
 })

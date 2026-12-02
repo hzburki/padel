@@ -1,29 +1,32 @@
 import { ArrowDown, ArrowUp } from "lucide-react"
 import { formatDiff, formatPoints, type StandingRow } from "@/lib/standings"
 import type { PlayerId } from "@/lib/types"
-import { LeftBadge } from "./players-form"
+import { LeftBadge } from "./left-badge"
 
 // The on-screen standings: a phone-width list, readable at a glance.
 // (The shareable image has its own layout in share-card.ts.)
 // moved: places gained (or lost, when negative) through the scaling for
 // fewer games. Those rows are tinted and carry an arrow.
 // left: players removed mid game, marked "left".
+// teams: a Team Americano, one row per team.
 export function StandingsTable({
   rows,
   nameOf,
   moved,
   left,
+  teams = false,
 }: {
   rows: StandingRow[]
   nameOf: Map<PlayerId, string>
   moved?: Map<PlayerId, number>
   left?: Set<PlayerId>
+  teams?: boolean
 }) {
   return (
     <div className="overflow-hidden rounded-3xl border-[1.5px] bg-card">
       <div className="flex items-center gap-3 border-b px-4 py-2 text-xs font-medium text-muted-foreground">
         <span className="w-8 text-center">#</span>
-        <span className="flex-1">Player</span>
+        <span className="flex-1">{teams ? "Team" : "Player"}</span>
         <span className="w-8 text-right">P</span>
         <span className="w-10 text-right">+/−</span>
         <span className="w-14 text-right">Pts</span>
@@ -42,7 +45,8 @@ export function StandingsTable({
               </span>
               <span className="min-w-0 flex-1">
                 <span className="flex items-center gap-1.5 text-[1.0625rem] type-label">
-                  <span className="truncate">{nameOf.get(row.playerId)}</span>
+                  {/* A team's name holds two players: it may take two lines, so the partner isn't cut off. */}
+                  <span className={teams ? "line-clamp-2 break-words" : "truncate"}>{nameOf.get(row.playerId)}</span>
                   {left?.has(row.playerId) && <LeftBadge />}
                   {places !== 0 && (
                     <span

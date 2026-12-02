@@ -21,10 +21,10 @@ const v1 = {
   finished: false,
 }
 
-const tournament = { ...v1, version: 3, kind: "americano" } as Tournament
+const tournament = { ...v1, version: 4, kind: "americano" } as Tournament
 
 const match: SetMatch = {
-  version: 3,
+  version: 4,
   kind: "match",
   id: "m1",
   name: "Sunday match",
@@ -43,27 +43,39 @@ const match: SetMatch = {
 }
 
 describe("migrate", () => {
-  it("turns a version 1 save into a version 3 americano tournament, keeping everything else", () => {
+  it("turns a version 1 save into a version 4 americano tournament, keeping everything else", () => {
     expect(migrate(structuredClone(v1))).toEqual(tournament)
   })
 
-  it("turns a version 2 tournament into version 3, keeping everything else", () => {
+  it("turns a version 2 tournament into version 4, keeping everything else", () => {
     expect(migrate({ ...structuredClone(tournament), version: 2 })).toEqual(tournament)
   })
 
-  it("turns a version 2 match into version 3, keeping everything else", () => {
+  it("turns a version 2 match into version 4, keeping everything else", () => {
     expect(migrate({ ...structuredClone(match), version: 2 })).toEqual(match)
   })
 
-  it("loads a version 3 tournament unchanged, with players who joined late or left", () => {
+  it("turns a version 3 tournament into version 4, keeping players who joined late or left", () => {
     const changing: Tournament = {
       ...tournament,
       players: [...tournament.players, { id: "p5", name: "Eve", joinedAt: 2 }, { id: "p6", name: "Fin", left: { scaleUp: false } }],
     }
-    expect(migrate(structuredClone(changing))).toEqual(changing)
+    expect(migrate({ ...structuredClone(changing), version: 3 })).toEqual(changing)
   })
 
-  it("loads a version 3 match unchanged", () => {
+  it("turns a version 3 match into version 4, keeping everything else", () => {
+    expect(migrate({ ...structuredClone(match), version: 3 })).toEqual(match)
+  })
+
+  it("loads a version 4 tournament unchanged, with players in teams", () => {
+    const teams: Tournament = {
+      ...tournament,
+      players: tournament.players.map((p, i) => ({ ...p, team: i < 2 ? 1 : 2 })),
+    }
+    expect(migrate(structuredClone(teams))).toEqual(teams)
+  })
+
+  it("loads a version 4 match unchanged", () => {
     expect(migrate(structuredClone(match))).toEqual(match)
   })
 
@@ -86,8 +98,8 @@ describe("migrate", () => {
     expect(migrate(tournament)).not.toHaveProperty("shared")
   })
 
-  it("is on version 3 today", () => {
-    expect(CURRENT_VERSION).toBe(3)
+  it("is on version 4 today", () => {
+    expect(CURRENT_VERSION).toBe(4)
   })
 
   it("refuses something that isn't a saved tournament or match", () => {
@@ -101,9 +113,10 @@ describe("migrate", () => {
     expect(() => migrate({ ...v1, version: "1" })).toThrow()
   })
 
-  it("refuses a version 2 or 3 save with a missing or unknown kind instead of guessing", () => {
+  it("refuses a version 2, 3 or 4 save with a missing or unknown kind instead of guessing", () => {
     expect(() => migrate({ ...v1, version: 2 })).toThrow(/kind/)
     expect(() => migrate({ ...v1, version: 3 })).toThrow(/kind/)
+    expect(() => migrate({ ...v1, version: 4 })).toThrow(/kind/)
     expect(() => migrate({ ...match, kind: "mexicano" })).toThrow(/kind/)
   })
 

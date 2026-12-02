@@ -10,9 +10,10 @@
 
 ## The app
 
-A phone-first PWA for casual padel among friends. Two kinds of game, picked on the New game screen:
+A phone-first PWA for casual padel among friends. Three kinds of game, picked on the New game screen:
 
 - **Americano**: a tournament for 4 or more players, partners change every round.
+- **Team Americano**: Americano with fixed pairs; only the opponents change. See "Team Americano" below.
 - **Match**: one 2 v 2 match, scored in points, games and sets.
 
 No other format (no Mexicano, no draws, no box leagues).
@@ -81,6 +82,10 @@ npm run lint         # oxlint
 npm test             # vitest run
 npm run test:watch
 npm run shots        # Chrome and Safari: compare every screen with its image, and play whole games
+npm run shots:quick  # the same at phone size in Chrome only: about a third of the time, for while you work
+npm run shots:screens  # only the screen images
+npm run shots:flows    # only the played games
+npm run shots:rules    # only the Firestore rules
 npm run emulators    # local Firebase, needed to broadcast in dev
 
 npx vitest run src/lib/americano.test.ts           # one file
@@ -94,8 +99,9 @@ npx vitest run -t "benches the player"             # one test by name
 | `src/lib/`           | All the rules, pure and tested: each `x.ts` sits next to its `x.test.ts`.      |
 | `src/lib/types.ts`   | The stored shapes: `Tournament`, `SetMatch`, `SavedEvent`.                     |
 | `src/lib/storage.ts` | IndexedDB, the stored version (`CURRENT_VERSION`) and `migrate`.               |
-| `src/components/`    | Screens (`*-screen.tsx`) and the parts they share. No router: `stack-navigator.tsx` and `nav.ts`. |
-| `src/components/ui/` | shadcn components.                                                             |
+| `src/screens/`       | One file per screen (`*-screen.tsx`).                                          |
+| `src/components/`    | The parts screens share. No router: `stack-navigator.tsx` and `nav.ts`.        |
+| `src/components/ui/` | Building blocks that know nothing about padel: shadcn's and our own (sheet, menu, tabs, select…). |
 | `shots/`             | Playwright: screen images, played games, Firestore rules tests.                |
 | `public/`            | Icons, the link preview image, and `_headers` for Cloudflare Pages.            |
 | `firestore.rules`    | Who may write a broadcast game online.                                         |
@@ -155,8 +161,26 @@ round.
   as the count allows, everyone partners and faces everyone once.
 - A player joining or leaving (`addPlayer`, `removePlayer` in `tournament.ts`) keeps every round up to the
   last one with a score and makes the rest again with the same rules. A leaver stays in `players` with
-  `left`; a joiner has `joinedAt`.
+  `left`; a joiner has `joinedAt`. Neither is allowed while a round is partly scored
+  (`cannotChangePlayers`), so a kept round is always fully scored.
 - The schedule is made in `src/lib/americano.ts` (sitting out in `bench.ts`). React only shows it.
+
+## Team Americano
+
+Americano with fixed partners. It is stored as an Americano (`kind: "americano"`) whose players have `team`
+numbers; nothing else marks it (`isTeamGame`). There is no separate `kind`, so `firestore.rules` and the online
+copy need nothing new.
+
+- An even number of players, 4 or more. Both partners share a team number, 1, 2, 3…; a team added mid game
+  takes the number after the highest so far, never a removed team's.
+- Matches still store player pairs (`teamA`, `teamB`); in a team game each pair is always one team.
+- The schedule is in `src/lib/team-schedule.ts`: a court holds 2 teams, who sits out uses `pickBench` with
+  `perCourt` 2, and teams are paired so every team meets every other once where the rounds allow.
+- Standings have one row per team (`shownStandings`, `teamStandings`), named "Ana & Ben" (`rowNames`). The
+  team has the points each partner scored, not both added up. Final scaling works as for players.
+- Players come and go two at a time (`addTeam`, `removeTeam`); a single player can't be added or removed.
+- Setup: Random teams or Pick teams, then team cards. The slot rules are in `tournament.ts` (`randomTeams`,
+  `fitTeams`, `fillSlot`, `clearSlot`, `teamSetupProblems`); `team-picker.tsx` only shows them.
 
 ## Match
 
@@ -203,12 +227,24 @@ chat thumbnail.
 - When a feature is done, update `README.md` for anything a player or developer would notice. Update this
   file only if a rule in it is now wrong or missing.
 
+## Feature files
+
+The agent skills (spec, plan, build…) write their files per feature, in `feature/<name>/` (gitignored), not in
+`SPEC.md` or `tasks/`:
+
+- `feature/<name>/spec.md`, `plan.md`, `todo.md`, and anything else the skill makes for that feature.
+- `<name>` is the feature in kebab case, e.g. `feature/team-americano/`. A new feature gets a new folder.
+- **In a new session, keep using the same folder.** Before starting, look in `feature/` for one that matches the
+  task. If there is one, read its files and carry on in them: tick tasks in its `todo.md`, change its `spec.md`
+  or `plan.md` there. Never start a second folder or a root `SPEC.md` for a feature that has one.
+- If you can't tell which feature the task belongs to, ask.
+
 ## Delivering work
 
 The user wants to understand every change.
 
-- Never commit and never make a branch. The user reviews and commits. Leave the work uncommitted on the
-  current branch.
+- Never make a branch. Ask before every commit or push, unless the user has told you to do it yourself
+  for that task. Otherwise leave the work uncommitted on the current branch.
 - One slice at a time: one thing to try in the app, or one pure module with its tests. Finish it, post the
   brief, then start the next.
 - Keep each slice to one idea. A rename, a reformat, a refactor and a feature are four slices. Don't
