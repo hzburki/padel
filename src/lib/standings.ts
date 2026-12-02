@@ -114,26 +114,21 @@ export function finalStandings({ players, rounds }: { players: Player[]; rounds:
   )
 }
 
-export interface TeamStandingRow extends StandingRow {
-  team: number
-  partners: PlayerId[] // in the order they are in the player list
-}
-
 // The standings of a Team Americano: one row per team, made from its
 // players' rows. Partners always play together, so their rows are the same:
 // a team has the points each of them scored. Ranks count teams, not players.
-export function teamStandings(rows: StandingRow[], players: Player[]): TeamStandingRow[] {
+// A row keeps its first partner's id; rowNames() names it after the team.
+export function teamStandings(rows: StandingRow[], players: Player[]): StandingRow[] {
   const teamOf = new Map(players.map((p) => [p.id, p.team]))
   const seen = new Set<number>()
-  const teams: TeamStandingRow[] = []
+  const teams: StandingRow[] = []
   for (const row of rows) {
     const team = teamOf.get(row.playerId)
     if (team === undefined || seen.has(team)) continue
     seen.add(team)
     // Partners share every rank, so the players ahead are two to a team.
     const rank = (row.rank - 1) / 2 + 1
-    const partners = players.filter((p) => p.team === team).map((p) => p.id)
-    teams.push({ ...row, rank, team, partners })
+    teams.push({ ...row, rank })
   }
   return teams
 }

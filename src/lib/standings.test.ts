@@ -311,14 +311,9 @@ describe("teamStandings", () => {
     { matches: [match("p3 p4", 12, 4, "p5 p6")], benched: ["p1", "p2"] },
   ]
 
-  it("shows one row per team, named after both partners", () => {
+  it("shows one row per team, under its first partner", () => {
     const rows = teamStandings(computeStandings(ids6, rounds), players)
-    expect(rows.map((r) => r.partners)).toEqual([
-      ["p3", "p4"],
-      ["p1", "p2"],
-      ["p5", "p6"],
-    ])
-    expect(rows.map((r) => r.team)).toEqual([2, 1, 3])
+    expect(rows.map((r) => r.playerId)).toEqual(["p3", "p1", "p5"])
   })
 
   it("gives a team the points each partner scored, not both added up", () => {
@@ -346,16 +341,16 @@ describe("teamStandings", () => {
       { matches: [match("p3 p4", 7, 9, "p5 p6")], benched: ["p1", "p2"] },
     ]
     const rows = teamStandings(computeStandings(ids6, h2h), players)
-    expect(rows.map((r) => r.team)).toEqual([3, 2, 1])
+    expect(rows.map((r) => r.playerId)).toEqual(["p5", "p3", "p1"])
     expect(rows[1].points).toBe(rows[2].points)
   })
 
   it("scales up a team that played fewer games in the final standings", () => {
     const rows = teamStandings(finalStandings({ players, rounds }), players)
-    const byTeam = new Map(rows.map((r) => [r.team, r]))
-    expect(byTeam.get(1)!.points).toBe(20) // 10 from 1 game, when Cai & Dee played 2
-    expect(byTeam.get(3)!.points).toBe(8)
-    expect(byTeam.get(2)!.points).toBe(18)
+    const points = new Map(rows.map((r) => [r.playerId, r.points]))
+    expect(points.get("p1")).toBe(20) // Ana & Ben: 10 from 1 game, when Cai & Dee played 2
+    expect(points.get("p5")).toBe(8)
+    expect(points.get("p3")).toBe(18)
   })
 
   it("a renamed player's team keeps its row and points", () => {
