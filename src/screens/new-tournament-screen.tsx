@@ -23,6 +23,7 @@ import {
   repeatedNames,
   setupProblems,
   teamSetupProblems,
+  TEAMS_OF_TWO,
   type TeamSlots,
 } from "@/lib/tournament"
 import type { ScoringMode } from "@/lib/types"
@@ -82,14 +83,15 @@ export function NewTournamentScreen({
   // In a team game the cards follow the name list: a removed name leaves its
   // slot empty, a new one is in no team.
   const teams = slots && fitTeams(slots, names)
-  const evenTeams = names.length >= MIN_PLAYERS && names.length % 2 === 0
-  const suggested = teamGame
-    ? evenTeams
+  // Enough players to speak of who sits out and how many rounds. In a team
+  // game an odd count would mean half a team, so it waits for an even one.
+  const halfTeam = teamGame && names.length >= MIN_PLAYERS && names.length % 2 !== 0
+  const enough = names.length >= MIN_PLAYERS && !halfTeam
+  const suggested = !enough
+    ? 1
+    : teamGame
       ? suggestedTeamRounds(names.length / 2, usedCourts)
-      : 1
-    : names.length >= MIN_PLAYERS
-      ? suggestedRoundCount(names.length, usedCourts)
-      : 1
+      : suggestedRoundCount(names.length, usedCourts)
   const roundCount = roundsChosen ?? suggested
 
   const input = { name, playerNames: names, courts: usedCourts, target, scoringMode, roundCount }
@@ -97,7 +99,7 @@ export function NewTournamentScreen({
   const split = gamesSplit(names.length, usedCourts, roundCount)
   // How the chosen round count differs from the suggested one, if it does.
   const roundsOff: RoundsOff | null =
-    names.length < MIN_PLAYERS || roundCount === suggested
+    !enough || roundCount === suggested
       ? null
       : split.playersWithFewer > 0
         ? "uneven"
@@ -159,7 +161,8 @@ export function NewTournamentScreen({
               The tournament couldn't be saved on this phone. Try again.
             </p>
           )}
-          {problems.length > 0 && names.length > 0 && (
+          {/* Half a team is said in the Teams section. */}
+          {problems.length > 0 && names.length > 0 && problems[0] !== TEAMS_OF_TWO && (
             <p className="text-center text-sm text-muted-foreground">{problems[0]}</p>
           )}
           <Button
@@ -240,8 +243,15 @@ export function NewTournamentScreen({
       </Section>
 
       {teamGame && names.length >= MIN_PLAYERS && (
-        <Section title="Teams" count={teams ? teams.length : undefined}>
-          <TeamPicker names={names} teams={teams} onChange={setSlots} />
+        <Section title="Teams" count={teams && !halfTeam ? teams.length : undefined}>
+          {/* The team choice waits for an even count; the cards stay as they were. */}
+          {halfTeam ? (
+            <p role="alert" className="text-sm font-medium text-destructive">
+              {TEAMS_OF_TWO}
+            </p>
+          ) : (
+            <TeamPicker names={names} teams={teams} onChange={setSlots} />
+          )}
         </Section>
       )}
 
@@ -256,7 +266,7 @@ export function NewTournamentScreen({
           }}
           unit={(n) => (n === 1 ? "court" : "courts")}
         />
-        {names.length >= MIN_PLAYERS && (
+        {enough && (
           <Hint>
             {courtsInPlay(names.length, usedCourts) === 1 ? "1 match" : `${playing / 4} matches`} at a time
             {sitting === 0
@@ -301,7 +311,7 @@ export function NewTournamentScreen({
           max={MAX_ROUNDS}
           onChange={(n) => {
             setRoundsChosen(n)
-            if (!roundsWarned && names.length >= MIN_PLAYERS && n !== suggested) {
+            if (!roundsWarned && enough && n !== suggested) {
               setRoundsWarned(true)
               setWarnRounds("rounds")
             }

@@ -291,6 +291,17 @@ describe("teamSetupProblems", () => {
     expect(teamSetupProblems(five, [...paired, ["Eli", null]])).toEqual(["Add or remove a player. Teams are 2 each."])
   })
 
+  it("won't start with 7 or 13 players, even with every slot filled that can be", () => {
+    for (const count of [7, 13]) {
+      const names = Array.from({ length: count }, (_, i) => `P${i + 1}`)
+      const slots: [string | null, string | null][] = Array.from({ length: Math.ceil(count / 2) }, (_, i) => [
+        names[2 * i],
+        names[2 * i + 1] ?? null,
+      ])
+      expect(teamSetupProblems({ ...four, playerNames: names }, slots)).toEqual(["Add or remove a player. Teams are 2 each."])
+    }
+  })
+
   it("won't start until every player is in a team", () => {
     expect(teamSetupProblems(four, [["Ana", "Ben"], ["Cai", null]])).toEqual(["Put every player in a team."])
     expect(teamSetupProblems(four, null)).toEqual(["Put every player in a team."])
@@ -779,7 +790,7 @@ describe("removing a player", () => {
 // A Team Americano of `teams` teams on `courts`, the first `scored` rounds scored.
 // Players id1, id2 are team 1, id3, id4 team 2, and so on.
 function teamPlaying(teams: number, courts: number, roundCount: number, scored: number): Tournament {
-  const names = ["Ana", "Ben", "Cai", "Dee", "Eli", "Fay", "Gus", "Hal", "Ivy", "Jo", "Kim", "Lu"].slice(0, 2 * teams)
+  const names = ["Ana", "Ben", "Cai", "Dee", "Eli", "Fay", "Gus", "Hal", "Ivy", "Jo", "Kim", "Lu", "Max", "Ned"].slice(0, 2 * teams)
   const pairs = Array.from({ length: teams }, (_, i) => [names[2 * i], names[2 * i + 1]] as [string, string])
   const t = createTeamTournament({ ...valid, playerNames: names, courts, roundCount }, pairs, { now: 0, newId: counter(), rng: () => 0.5 })
   for (const round of t.rounds.slice(0, scored)) for (const m of round.matches) m.score = { a: 10, b: 6 }
@@ -850,6 +861,12 @@ describe("adding a team", () => {
   })
 })
 
+describe("adding one player to a team game", () => {
+  it("won't add a single player to a team game", () => {
+    expect(addPlayerProblems(teamPlaying(4, 2, 3, 1), "Ivy")).toEqual(["Add a whole team."])
+  })
+})
+
 describe("removing a team", () => {
   it("won't remove a single player from a team game", () => {
     expect(removePlayerProblems(teamPlaying(4, 2, 3, 1))).toEqual(["Remove the whole team."])
@@ -896,6 +913,21 @@ describe("removing a team", () => {
       const after = teamsIn(removeTeam(t, leaving, "sameTime", true), 1)
       expect(after.matches[1]).toEqual([sub, staying])
       expect(after.benched).toEqual([])
+    })
+
+    it("picks the sitting team with fewer games over one with more", () => {
+      // 7 teams on 2 courts: in round 3 the team that played twice sits out
+      // next to teams that played once.
+      const t = teamPlaying(7, 2, 7, 2)
+      t.rounds[2].matches[0].score = { a: 10, b: 6 }
+      const games = (team: number) => [0, 1].filter((r) => teamsIn(t, r).matches.flat().includes(team)).length
+      const sitting = teamsIn(t, 2).benched as number[]
+      expect(new Set(sitting.map(games)).size).toBe(2)
+      const [leaving, staying] = teamsIn(t, 2).matches[1] as [number, number]
+      const after = teamsIn(removeTeam(t, leaving, "sameTime", true), 2)
+      const sub = after.matches[1].find((team) => team !== staying)!
+      expect(games(sub)).toBe(Math.min(...sitting.map(games)))
+      expect(after.benched).toContain(sitting.find((team) => games(team) === 2))
     })
 
     it("drops a leaving team's unscored match when no team is sitting out", () => {

@@ -184,13 +184,16 @@ export function fillSlot(teams: TeamSlots, card: number, slot: 0 | 1, name: stri
   return teams.map((pair, i) => (i === card ? (pair.map((n, j) => (j === slot ? name : n)) as TeamSlots[number]) : pair))
 }
 
+// The problem with an odd number of players in a team game: half a team.
+export const TEAMS_OF_TWO = "Add or remove a player. Teams are 2 each."
+
 // What stops a Team Americano from starting: the Americano setup first,
 // then teams of two with every player in one.
 export function teamSetupProblems(input: SetupInput, teams: TeamSlots | null): string[] {
   const problems = setupProblems(input)
   if (problems.length > 0) return problems
   const names = cleanPlayerNames(input.playerNames)
-  if (names.length % 2 !== 0) return ["Add or remove a player. Teams are 2 each."]
+  if (names.length % 2 !== 0) return [TEAMS_OF_TWO]
   if (teams === null || unteamed(teams, names).length > 0) return ["Put every player in a team."]
   return []
 }
@@ -365,6 +368,8 @@ export function cannotChangePlayers(tournament: Tournament): string | null {
 export function addPlayerProblems(tournament: Tournament, name: string): string[] {
   const stop = cannotChangePlayers(tournament)
   if (stop) return [stop]
+  // Partners come and go together (addTeam).
+  if (isTeamGame(tournament)) return ["Add a whole team."]
   const clean = cleanPlayerName(name)
   if (clean === "") return ["Type a name."]
   // A player who left can come back under the same name, as a new player.

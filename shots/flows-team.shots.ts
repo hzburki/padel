@@ -64,6 +64,17 @@ test("random teams: shuffled, changed by hand, played to the share image", async
   await tap(page, 'button:has-text("Shuffle")')
   await expect(slots(page)).toHaveCount(0)
 
+  // A seventh name hides the teams behind the error; taking it out brings them back.
+  await page.getByPlaceholder("Next player").fill("Gus")
+  await tap(page, 'button[aria-label="Add player"]')
+  await expect(page.getByText("Add or remove a player. Teams are 2 each.")).toHaveCount(1)
+  await expect(page.getByRole("button", { name: "Shuffle" })).toHaveCount(0)
+  await expect(start(page)).toBeDisabled()
+  await tap(page, 'button[aria-label="Remove Gus"]')
+  await expect(page.getByText("Add or remove a player. Teams are 2 each.")).toHaveCount(0)
+  await expect(slots(page)).toHaveCount(0)
+  await expect(start(page)).toBeEnabled()
+
   // The setup speaks of teams: who sits out, and what fewer rounds mean.
   await expect(page.getByText("1 match at a time, 1 team sitting out each round.")).toBeVisible()
   await tap(page, 'button[aria-label="Fewer"]', 2)
@@ -91,7 +102,16 @@ test("random teams: shuffled, changed by hand, played to the share image", async
 test("picked teams: every slot by hand, and no start with an odd number of players", async ({ page }) => {
   await fillAmericano(page, { name: "Picked", players: [...SIX.slice(0, 4), "Eve"] })
   await tap(page, 'button:has-text("Team Americano")')
-  await expect(page.getByText("Add or remove a player. Teams are 2 each.")).toBeVisible()
+  // An odd count: one error in place of the team choice, until it is even.
+  await expect(page.getByText("Add or remove a player. Teams are 2 each.")).toHaveCount(1)
+  await expect(page.getByRole("button", { name: "Random teams" })).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "Pick teams" })).toHaveCount(0)
+  // No half teams: with an odd count, nothing about who sits out or rounds.
+  await expect(page.getByText("sitting out")).toHaveCount(0)
+  await page.locator('button[aria-label="More"]').filter({ visible: true }).last().click()
+  await expect(page.getByText("one match fewer")).toHaveCount(0)
+  await expect(page.getByRole("dialog")).toHaveCount(0)
+  await page.locator('button[aria-label="Fewer"]').filter({ visible: true }).last().click()
 
   // A fifth name goes, and the teams are picked one slot at a time.
   await tap(page, 'button[aria-label="Remove Eve"]')
