@@ -177,7 +177,7 @@ copy need nothing new.
   `perCourt` 2, and teams are paired so every team meets every other once where the rounds allow.
 - Standings have one row per team (`shownStandings`, `teamStandings`), named "Ana & Ben" (`rowNames`). The
   team has the points each partner scored, not both added up. Final scaling works as for players.
-- Players come and go two at a time (`addTeam`, `removeTeam`); a single player can't be removed.
+- Players come and go two at a time (`addTeam`, `removeTeam`); a single player can't be added or removed.
 - Setup: Random teams or Pick teams, then team cards. The slot rules are in `tournament.ts` (`randomTeams`,
   `fitTeams`, `fillSlot`, `clearSlot`, `teamSetupProblems`); `team-picker.tsx` only shows them.
 
