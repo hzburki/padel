@@ -10,8 +10,8 @@ import {
   addTeamProblems,
   removeTeam,
   removeTeamProblems,
-  roundsLeftAfterAddTeam,
-  roundsLeftAfterRemoveTeam,
+  howLongAfterAddTeam,
+  howLongAfterRemoveTeam,
   capitaliseFirst,
   cleanPlayerNames,
   clearSlot,
@@ -32,8 +32,8 @@ import {
   removePlayerProblems,
   renameProblems,
   repeatedNames,
-  roundsLeftAfterAdd,
-  roundsLeftAfterRemove,
+  howLongAfterAdd,
+  howLongAfterRemove,
   renameTournament,
   scoresMadeAgain,
   setScore,
@@ -586,10 +586,16 @@ describe("adding a player", () => {
     expect(addPlayer(playing(8, 2, 7, 3), "Ivy", "sameTime", { newId: ids() }).rounds).toHaveLength(7)
   })
 
+  it("says Same time leaves some with fewer matches when a 6th player joins 5 on 1 court, and Same matches doesn't", () => {
+    const choices = howLongAfterAdd(playing(5, 1, 5, 1))
+    expect(choices.sameTime.even).toBe(false)
+    expect(choices.sameMatches.even).toBe(true)
+  })
+
   it("shows the same rounds left as it makes", () => {
     const t = playing(8, 2, 7, 3)
     for (const howLong of ["sameTime", "sameMatches"] as const) {
-      expect(roundsLeftAfterAdd(t, howLong)).toBe(addPlayer(t, "Ivy", howLong, { newId: ids() }).rounds.length - 3)
+      expect(howLongAfterAdd(t)[howLong].rounds).toBe(addPlayer(t, "Ivy", howLong, { newId: ids() }).rounds.length - 3)
     }
   })
 
@@ -695,11 +701,25 @@ describe("removing a player", () => {
     expect(removePlayer(t, t.players[0].id, "sameTime", true).rounds).toHaveLength(9)
   })
 
+  it("says both choices end even when the player who sat out leaves 4 on 1 court", () => {
+    const t = playing(5, 1, 5, 1)
+    const choices = howLongAfterRemove(t, t.rounds[0].benched[0])
+    expect(choices.sameTime.even).toBe(true)
+    expect(choices.sameMatches.even).toBe(true)
+  })
+
+  it("says neither choice ends even when a player who played leaves 4 on 1 court: the one who sat out never catches up", () => {
+    const t = playing(5, 1, 5, 1)
+    const choices = howLongAfterRemove(t, t.rounds[0].matches[0].teamA[0])
+    expect(choices.sameTime.even).toBe(false)
+    expect(choices.sameMatches.even).toBe(false)
+  })
+
   it("shows the same rounds left as it makes", () => {
     const t = playing(8, 2, 7, 3)
     const id = t.players[0].id
     for (const howLong of ["sameTime", "sameMatches"] as const) {
-      expect(roundsLeftAfterRemove(t, id, howLong)).toBe(removePlayer(t, id, howLong, true).rounds.length - 3)
+      expect(howLongAfterRemove(t, id)[howLong].rounds).toBe(removePlayer(t, id, howLong, true).rounds.length - 3)
     }
   })
 
@@ -844,7 +864,7 @@ describe("adding a team", () => {
   it("shows the same rounds left as it makes", () => {
     const t = teamPlaying(4, 2, 3, 1)
     for (const howLong of ["sameTime", "sameMatches"] as const) {
-      expect(roundsLeftAfterAddTeam(t, howLong)).toBe(addTeam(t, ["Ivy", "Jo"], howLong, { newId: newIds() }).rounds.length - 1)
+      expect(howLongAfterAddTeam(t)[howLong].rounds).toBe(addTeam(t, ["Ivy", "Jo"], howLong, { newId: newIds() }).rounds.length - 1)
     }
   })
 
@@ -898,7 +918,7 @@ describe("removing a team", () => {
   it("shows the same rounds left as it makes", () => {
     const t = teamPlaying(5, 2, 5, 2)
     for (const howLong of ["sameTime", "sameMatches"] as const) {
-      expect(roundsLeftAfterRemoveTeam(t, 3, howLong)).toBe(removeTeam(t, 3, howLong, true).rounds.length - 2)
+      expect(howLongAfterRemoveTeam(t, 3)[howLong].rounds).toBe(removeTeam(t, 3, howLong, true).rounds.length - 2)
     }
   })
 

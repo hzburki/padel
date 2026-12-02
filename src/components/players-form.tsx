@@ -1,4 +1,4 @@
-import { UserMinus, UserPlus } from "lucide-react"
+import { Clock, Scale, UserMinus, UserPlus } from "lucide-react"
 import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -10,12 +10,13 @@ import {
   MIN_PLAYERS,
   removePlayerProblems,
   removeTeamProblems,
-  roundsLeftAfterAdd,
-  roundsLeftAfterAddTeam,
-  roundsLeftAfterRemove,
-  roundsLeftAfterRemoveTeam,
+  howLongAfterAdd,
+  howLongAfterAddTeam,
+  howLongAfterRemove,
+  howLongAfterRemoveTeam,
   teamNames,
   type HowLong,
+  type HowLongChoices,
 } from "@/lib/tournament"
 import type { Player, PlayerId, Tournament } from "@/lib/types"
 import { LeftBadge } from "./left-badge"
@@ -42,7 +43,7 @@ export function PlayersForm({
       <RemoveStep
         name={leaving.name}
         problems={removePlayerProblems(tournament)}
-        roundsLeft={(h) => roundsLeftAfterRemove(tournament, leaving.id, h)}
+        choices={() => howLongAfterRemove(tournament, leaving.id)}
         onCancel={() => setLeaving(null)}
         onRemove={(h, scaleUp) => onRemove(leaving.id, h, scaleUp)}
       />
@@ -118,15 +119,7 @@ export function PlayersForm({
           )}
 
           {typed && (
-            <Choice
-              question="How long to play?"
-              value={howLong}
-              onChange={setHowLong}
-              options={[
-                { value: "sameTime", label: "Same time", rounds: roundsLeftAfterAdd(tournament, "sameTime") },
-                { value: "sameMatches", label: "Same matches", rounds: roundsLeftAfterAdd(tournament, "sameMatches") },
-              ]}
-            />
+            <HowLongChoice value={howLong} onChange={setHowLong} choices={howLongAfterAdd(tournament)} />
           )}
 
           <Button type="submit" size="lg" className="mt-4" disabled={problems.length > 0}>
@@ -164,7 +157,7 @@ export function TeamsForm({
       <RemoveStep
         name={nameOf.get(leaving) ?? ""}
         problems={removeTeamProblems(tournament)}
-        roundsLeft={(h) => roundsLeftAfterRemoveTeam(tournament, leaving, h)}
+        choices={() => howLongAfterRemoveTeam(tournament, leaving)}
         onCancel={() => setLeaving(null)}
         onRemove={(h, scaleUp) => onRemove(leaving, h, scaleUp)}
       />
@@ -242,15 +235,7 @@ export function TeamsForm({
           )}
 
           {typed && (
-            <Choice
-              question="How long to play?"
-              value={howLong}
-              onChange={setHowLong}
-              options={[
-                { value: "sameTime", label: "Same time", rounds: roundsLeftAfterAddTeam(tournament, "sameTime") },
-                { value: "sameMatches", label: "Same matches", rounds: roundsLeftAfterAddTeam(tournament, "sameMatches") },
-              ]}
-            />
+            <HowLongChoice value={howLong} onChange={setHowLong} choices={howLongAfterAddTeam(tournament)} />
           )}
 
           <Button type="submit" size="lg" className="mt-4" disabled={problems.length > 0}>
@@ -268,13 +253,13 @@ export function TeamsForm({
 function RemoveStep({
   name,
   problems,
-  roundsLeft,
+  choices,
   onCancel,
   onRemove,
 }: {
   name: string
   problems: string[]
-  roundsLeft: (howLong: HowLong) => number
+  choices: () => HowLongChoices
   onCancel: () => void
   onRemove: (howLong: HowLong, scaleUp: boolean) => void
 }) {
@@ -292,15 +277,7 @@ function RemoveStep({
         </p>
       ) : (
         <>
-          <Choice
-            question="How long to play?"
-            value={howLong}
-            onChange={setHowLong}
-            options={[
-              { value: "sameTime", label: "Same time", rounds: roundsLeft("sameTime") },
-              { value: "sameMatches", label: "Same matches", rounds: roundsLeft("sameMatches") },
-            ]}
-          />
+          <HowLongChoice value={howLong} onChange={setHowLong} choices={choices()} />
           <Choice
             question="Their points?"
             value={scaleUp ? "scaleUp" : "asScored"}
@@ -331,8 +308,65 @@ function RemoveStep({
   )
 }
 
-// Two options side by side, each a card; with `rounds`, the card shows the
-// rounds that would be left.
+// How long to play on after someone comes or goes, as two cards: the rounds
+// each leaves, what that does to the time, and whether everyone ends on the
+// same number of matches. Same time keeps the rounds; Same matches changes
+// them, which takes longer (or ends sooner when fewer play).
+function HowLongChoice({
+  value,
+  onChange,
+  choices,
+}: {
+  value: HowLong
+  onChange: (value: HowLong) => void
+  choices: HowLongChoices
+}) {
+  const { sameTime, sameMatches } = choices
+  const change = sameMatches.rounds - sameTime.rounds
+  const rounds = (n: number) => `${n} ${n === 1 ? "round" : "rounds"}`
+  // When both end level, the long line says nothing that tells them apart.
+  const bothEven = sameTime.even && sameMatches.even
+  const matches = (even: boolean) =>
+    bothEven ? "Matches stay equal" : even ? "Everyone plays the same number of matches" : "Some play fewer matches"
+  const cards = [
+    { value: "sameTime" as const, icon: Clock, label: "Same time", ...sameTime, time: "Ends on time" },
+    {
+      value: "sameMatches" as const,
+      icon: Scale,
+      label: "Same matches",
+      ...sameMatches,
+      time: change > 0 ? `+${rounds(change)} · takes longer` : change < 0 ? `−${rounds(-change)} · ends sooner` : "Ends on time",
+    },
+  ]
+
+  return (
+    <>
+      <p className="mt-5 mb-2 px-1 text-sm font-semibold text-muted-foreground">How long to play?</p>
+      <div className="grid grid-cols-2 gap-2">
+        {cards.map((c) => (
+          <button
+            key={c.value}
+            type="button"
+            aria-pressed={value === c.value}
+            onClick={() => onChange(c.value)}
+            className="flex flex-col rounded-2xl border-[1.5px] bg-card px-4 py-3 text-left aria-pressed:border-primary aria-pressed:shadow-[inset_0_0_0_1px_var(--primary)]"
+          >
+            <span className="flex items-center gap-1.5 text-sm font-semibold">
+              <c.icon className="size-4 text-primary" aria-hidden strokeWidth={2.5} />
+              {c.label}
+            </span>
+            <span className="mt-1 block text-[1.75rem] leading-none type-display">{c.rounds}</span>
+            <span className="block text-sm text-muted-foreground">{c.rounds === 1 ? "round left" : "rounds left"}</span>
+            <span className="mt-1.5 block text-sm font-semibold text-primary">{c.time}</span>
+            <span className="mt-1.5 block text-sm leading-snug">{matches(c.even)}</span>
+          </button>
+        ))}
+      </div>
+    </>
+  )
+}
+
+// Two options side by side, each a card.
 function Choice<T extends string>({
   question,
   value,
@@ -342,7 +376,7 @@ function Choice<T extends string>({
   question: string
   value: T
   onChange: (value: T) => void
-  options: { value: T; label: string; rounds?: number }[]
+  options: { value: T; label: string }[]
 }) {
   return (
     <>
@@ -357,12 +391,6 @@ function Choice<T extends string>({
             className="rounded-2xl border-[1.5px] bg-card px-4 py-3 text-left aria-pressed:border-primary aria-pressed:shadow-[inset_0_0_0_1px_var(--primary)]"
           >
             <span className="block text-sm font-semibold">{o.label}</span>
-            {o.rounds !== undefined && (
-              <>
-                <span className="mt-1 block text-[1.75rem] leading-none type-display">{o.rounds}</span>
-                <span className="block text-sm text-muted-foreground">{o.rounds === 1 ? "round left" : "rounds left"}</span>
-              </>
-            )}
           </button>
         ))}
       </div>

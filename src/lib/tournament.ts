@@ -1,4 +1,4 @@
-import { continueSchedule, generateSchedule, sameMatchesRounds } from "./americano"
+import { continueSchedule, endsEven, generateSchedule, sameMatchesRounds } from "./americano"
 import { courtsInPlay, gamesCounted, shuffle, type Rng } from "./bench"
 import { continueTeamSchedule, generateTeamSchedule } from "./team-schedule"
 import { isValidTarget, MAX_TARGET, MIN_TARGET } from "./scoring"
@@ -337,6 +337,22 @@ function roundsLeft(tournament: Tournament, players: Player[], howLong: HowLong)
   })
 }
 
+// Both ways to play on after the change to `players`, for the organiser to
+// choose from: the rounds each leaves, and whether everyone still in ends on
+// the same number of games (a joiner counts the games gamesCounted gives).
+export type HowLongChoices = Record<HowLong, { rounds: number; even: boolean }>
+
+function howLongChoices(tournament: Tournament, players: Player[]): HowLongChoices {
+  const from = firstOpenRound(tournament)
+  const games = [...gamesCounted(players, tournament.rounds.slice(0, from)).values()]
+  const places = 4 * courtsInPlay(stillIn(players).length, tournament.courts)
+  const choice = (howLong: HowLong) => {
+    const rounds = roundsLeft(tournament, players, howLong)
+    return { rounds, even: endsEven(games, places, rounds) }
+  }
+  return { sameTime: choice("sameTime"), sameMatches: choice("sameMatches") }
+}
+
 // The tournament with the new player list and every round after the kept
 // ones made again, for the players (or teams) still in.
 function rebuild(tournament: Tournament, players: Player[], howLong: HowLong, rng?: Rng): Tournament {
@@ -379,9 +395,9 @@ export function addPlayerProblems(tournament: Tournament, name: string): string[
   return []
 }
 
-// Rounds left after adding a player, for the organiser to see before confirming.
-export function roundsLeftAfterAdd(tournament: Tournament, howLong: HowLong): number {
-  return roundsLeft(tournament, [...tournament.players, newPlayer(tournament, "", "")], howLong)
+// The choices for adding a player, for the organiser to see before confirming.
+export function howLongAfterAdd(tournament: Tournament): HowLongChoices {
+  return howLongChoices(tournament, [...tournament.players, newPlayer(tournament, "", "")])
 }
 
 function newPlayer(tournament: Tournament, id: PlayerId, name: string): Player {
@@ -440,9 +456,9 @@ function withoutLeaverInKeptRounds(tournament: Tournament, id: PlayerId, rng: Rn
   return { ...tournament, rounds }
 }
 
-// Rounds left after removing a player, for the organiser to see before confirming.
-export function roundsLeftAfterRemove(tournament: Tournament, id: PlayerId, howLong: HowLong): number {
-  return roundsLeft(withoutLeaverInKeptRounds(tournament, id), withLeaver(tournament, id, true), howLong)
+// The choices for removing a player, for the organiser to see before confirming.
+export function howLongAfterRemove(tournament: Tournament, id: PlayerId): HowLongChoices {
+  return howLongChoices(withoutLeaverInKeptRounds(tournament, id), withLeaver(tournament, id, true))
 }
 
 // A copy where the player has left: their scored games stay and they play
@@ -479,9 +495,9 @@ function newTeam(tournament: Tournament, ids: [PlayerId, PlayerId], names: [stri
   return ids.map((id, i) => ({ ...newPlayer(tournament, id, names[i]), team }))
 }
 
-// Rounds left after adding a team, for the organiser to see before confirming.
-export function roundsLeftAfterAddTeam(tournament: Tournament, howLong: HowLong): number {
-  return roundsLeft(tournament, [...tournament.players, ...newTeam(tournament, ["?1", "?2"], ["", ""])], howLong)
+// The choices for adding a team, for the organiser to see before confirming.
+export function howLongAfterAddTeam(tournament: Tournament): HowLongChoices {
+  return howLongChoices(tournament, [...tournament.players, ...newTeam(tournament, ["?1", "?2"], ["", ""])])
 }
 
 // A copy with one more team, which plays from the round after the last one
@@ -535,9 +551,9 @@ function withoutTeamInKeptRounds(tournament: Tournament, team: number, rng: Rng 
   return { ...tournament, rounds }
 }
 
-// Rounds left after removing a team, for the organiser to see before confirming.
-export function roundsLeftAfterRemoveTeam(tournament: Tournament, team: number, howLong: HowLong): number {
-  return roundsLeft(withoutTeamInKeptRounds(tournament, team), withTeamLeft(tournament, team, true), howLong)
+// The choices for removing a team, for the organiser to see before confirming.
+export function howLongAfterRemoveTeam(tournament: Tournament, team: number): HowLongChoices {
+  return howLongChoices(withoutTeamInKeptRounds(tournament, team), withTeamLeft(tournament, team, true))
 }
 
 // A copy where both players of a team have left: their scored games stay

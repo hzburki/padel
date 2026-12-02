@@ -62,8 +62,7 @@ export function sameMatchesRounds({ games, places, before, maxRounds }: SameMatc
   let firstGap = Infinity
   let lastGap = Infinity
   for (let rounds = 1; rounds <= maxRounds; rounds++) {
-    counts.sort((x, y) => x - y)
-    for (let i = 0; i < places; i++) counts[i]++
+    playRound(counts, places)
     const gap = Math.max(...counts) - Math.min(...counts)
     if (gap === 0 && Math.abs(rounds - target) <= 1) level.push(rounds)
     if (gap <= 1) oneApart.push(rounds)
@@ -76,6 +75,21 @@ export function sameMatchesRounds({ games, places, before, maxRounds }: SameMatc
   if (oneApart.length > 0) return closest(oneApart)
   if (lastGap < firstGap) return maxRounds
   return Math.min(maxRounds, Math.max(1, Math.round(target)))
+}
+
+// Whether everyone ends on the same number of games after `rounds` more
+// rounds, played out as in sameMatchesRounds.
+export function endsEven(games: number[], places: number, rounds: number): boolean {
+  const counts = [...games]
+  for (let r = 0; r < rounds; r++) playRound(counts, places)
+  return Math.max(...counts) === Math.min(...counts)
+}
+
+// One round as the bench plays it: the `places` players with the fewest
+// games play. Changes `counts`.
+function playRound(counts: number[], places: number) {
+  counts.sort((x, y) => x - y)
+  for (let i = 0; i < places; i++) counts[i]++
 }
 
 export function gcd(a: number, b: number): number {

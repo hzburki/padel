@@ -304,9 +304,17 @@ test("a player joins and another leaves mid game: scored rounds stay, the rest a
   await tap(page, 'button[aria-label="More"]')
   await tap(page, 'button:has-text("Players")')
   await sheet(page).getByPlaceholder("Name").fill("Ivy")
-  // Same matches is picked, and each option shows its rounds left.
-  await expect(sheet(page).getByRole("button", { name: /Same matches/ })).toHaveAttribute("aria-pressed", "true")
-  await expect(sheet(page).getByRole("button", { name: /Same time/ })).toContainText("rounds left")
+  // Same matches is picked. Each option says what it costs: Same time ends
+  // on time, but some play fewer matches; Same matches adds rounds so
+  // everyone plays the same, and says it takes longer.
+  const sameTime = sheet(page).getByRole("button", { name: /Same time/ })
+  const sameMatches = sheet(page).getByRole("button", { name: /Same matches/ })
+  await expect(sameMatches).toHaveAttribute("aria-pressed", "true")
+  await expect(sameTime).toContainText("rounds left")
+  await expect(sameTime).toContainText("Ends on time")
+  await expect(sameTime).toContainText("Some play fewer matches")
+  await expect(sameMatches).toContainText("Everyone plays the same number of matches")
+  await expect(sameMatches).toContainText(/\+\d+ rounds? · takes longer/)
   await sheet(page).getByRole("button", { name: "Add Ivy" }).click()
   await expect(sheet(page)).toHaveCount(0)
   await expect(courts(page).first()).toHaveText(scored)

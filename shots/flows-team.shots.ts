@@ -64,14 +64,22 @@ test("random teams: shuffled, changed by hand, played to the share image", async
   await tap(page, 'button:has-text("Shuffle")')
   await expect(slots(page)).toHaveCount(0)
 
-  // A seventh name hides the teams behind the error; taking it out brings them back.
+  // A seventh name: no error yet, Start waits. Shuffle with 7 says why and
+  // changes no team; the error stays until the count is even again.
+  const teamsBefore = await page.locator("ol").filter({ visible: true }).first().innerText()
   await page.getByPlaceholder("Next player").fill("Gus")
   await tap(page, 'button[aria-label="Add player"]')
-  await expect(page.getByText("Add or remove a player. Teams are 2 each.")).toHaveCount(1)
-  await expect(page.getByRole("button", { name: "Shuffle" })).toHaveCount(0)
   await expect(start(page)).toBeDisabled()
-  await tap(page, 'button[aria-label="Remove Gus"]')
   await expect(page.getByText("Add or remove a player. Teams are 2 each.")).toHaveCount(0)
+  await tap(page, 'button:has-text("Shuffle")')
+  await expect(page.getByText("Add or remove a player. Teams are 2 each.")).toHaveCount(1)
+  await expect(page.locator("ol").filter({ visible: true }).first()).toContainText(teamsBefore.split("\n")[1])
+  await page.getByPlaceholder("Next player").fill("Hal")
+  await tap(page, 'button[aria-label="Add player"]')
+  await expect(page.getByText("Add or remove a player. Teams are 2 each.")).toHaveCount(0)
+  await tap(page, 'button[aria-label="Remove Hal"]')
+  await expect(page.getByText("Add or remove a player. Teams are 2 each.")).toHaveCount(0)
+  await tap(page, 'button[aria-label="Remove Gus"]')
   await expect(slots(page)).toHaveCount(0)
   await expect(start(page)).toBeEnabled()
 
@@ -102,10 +110,15 @@ test("random teams: shuffled, changed by hand, played to the share image", async
 test("picked teams: every slot by hand, and no start with an odd number of players", async ({ page }) => {
   await fillAmericano(page, { name: "Picked", players: [...SIX.slice(0, 4), "Eve"] })
   await tap(page, 'button:has-text("Team Americano")')
-  // An odd count: one error in place of the team choice, until it is even.
+  // An odd count: no error while names go in. Pick teams or Random teams
+  // says why they can't be made yet, and makes none.
+  await expect(page.getByText("Add or remove a player. Teams are 2 each.")).toHaveCount(0)
+  await tap(page, 'button:has-text("Pick teams")')
   await expect(page.getByText("Add or remove a player. Teams are 2 each.")).toHaveCount(1)
-  await expect(page.getByRole("button", { name: "Random teams" })).toHaveCount(0)
-  await expect(page.getByRole("button", { name: "Pick teams" })).toHaveCount(0)
+  await expect(slots(page)).toHaveCount(0)
+  await tap(page, 'button:has-text("Random teams")')
+  await expect(page.getByText("Add or remove a player. Teams are 2 each.")).toHaveCount(1)
+  await expect(page.locator("main").filter({ visible: true }).getByText("Team 1")).toHaveCount(0)
   // No half teams: with an odd count, nothing about who sits out or rounds.
   await expect(page.getByText("sitting out")).toHaveCount(0)
   await page.locator('button[aria-label="More"]').filter({ visible: true }).last().click()
@@ -113,8 +126,9 @@ test("picked teams: every slot by hand, and no start with an odd number of playe
   await expect(page.getByRole("dialog")).toHaveCount(0)
   await page.locator('button[aria-label="Fewer"]').filter({ visible: true }).last().click()
 
-  // A fifth name goes, and the teams are picked one slot at a time.
+  // A fifth name goes, the error with it, and the teams are picked one slot at a time.
   await tap(page, 'button[aria-label="Remove Eve"]')
+  await expect(page.getByText("Add or remove a player. Teams are 2 each.")).toHaveCount(0)
   await tap(page, 'button:has-text("Pick teams")')
   await expect(slots(page)).toHaveCount(4)
   for (const name of ["Ann", "Dee", "Ben", "Cal"]) {
@@ -143,15 +157,36 @@ test("a team joins and one leaves mid game; a rename keeps the team's points; pl
   await expect(sheet(page).getByRole("button", { name: "Add or remove players" })).toHaveCount(0)
   await page.keyboard.press("Escape")
 
-  await addTeam(page, ["Ivy", "Jo"])
+  // Adding a team asks how long to play, and says what each choice costs.
+  await tap(page, 'button[aria-label="More"]')
+  await tap(page, 'button:has-text("Add or remove teams")')
+  await sheet(page).getByLabel("New team, first player").fill("Ivy")
+  await sheet(page).getByLabel("New team, partner").fill("Jo")
+  await expect(sheet(page).getByRole("button", { name: /Same time/ })).toContainText("Ends on time")
+  // 5 teams on 2 courts can't all come out level within reach: it says so.
+  await expect(sheet(page).getByRole("button", { name: /Same matches/ })).toContainText("+1 round · takes longer")
+  await expect(sheet(page).getByRole("button", { name: /Same matches/ })).toContainText("Some play fewer matches")
+  await sheet(page).getByRole("button", { name: "Add Ivy & Jo" }).click()
+  await expect(sheet(page)).toHaveCount(0)
   await expect(page.getByText("Ivy & Jo are in")).toBeVisible()
   await expect(rounds(page)).toContainText("Ivy & Jo")
   // The scored round is kept as it was.
   await expect(courts(page).nth(0)).toContainText("10")
   await expect(courts(page).nth(1)).toContainText("10")
 
+  // A team leaves: 4 teams fill 2 courts, so both choices end level and
+  // each card says so in short.
   const leaving = (await courts(page).nth(0).innerText()).split("\n").find((line) => line.includes(" & "))!
-  await removeTeam(page, leaving)
+  await tap(page, 'button[aria-label="More"]')
+  await tap(page, 'button:has-text("Add or remove teams")')
+  await sheet(page).getByRole("button", { name: `Remove ${leaving}` }).click()
+  for (const name of [/Same time/, /Same matches/]) {
+    await expect(sheet(page).getByRole("button", { name })).toContainText("Matches stay equal")
+    await expect(sheet(page).getByRole("button", { name })).not.toContainText("Everyone plays")
+  }
+  await expect(sheet(page).getByRole("button", { name: /Same matches/ })).toContainText("−1 round · ends sooner")
+  await sheet(page).getByRole("button", { name: "Remove", exact: true }).click()
+  await expect(sheet(page)).toHaveCount(0)
   await expect(unscored(page).filter({ hasText: leaving })).toHaveCount(0)
   await tap(page, 'button:has-text("Standings")')
   await expect(standings(page).locator("li", { hasText: leaving })).toContainText("left")

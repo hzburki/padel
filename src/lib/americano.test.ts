@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { continueSchedule, equalGamesCycle, gamesSplit, generateSchedule, sameMatchesRounds, suggestedRoundCount } from "./americano"
+import { continueSchedule, endsEven, equalGamesCycle, gamesSplit, generateSchedule, sameMatchesRounds, suggestedRoundCount } from "./americano"
 import { countGamesPlayed, type Rng } from "./bench"
 import type { PlayerId, Round } from "./types"
 
@@ -93,6 +93,25 @@ describe("gamesSplit", () => {
     const counts = [...countGamesPlayed(players, generateSchedule(players, 2, 4, seededRng(2))).values()]
     expect(counts.filter((c) => c === 3)).toHaveLength(4)
     expect(counts.filter((c) => c === 4)).toHaveLength(5)
+  })
+})
+
+describe("endsEven", () => {
+  it("ends even when everyone plays every round", () => {
+    expect(endsEven([2, 2, 2, 2], 4, 3)).toBe(true)
+  })
+
+  it("ends uneven when 5 players share 4 places for 2 rounds", () => {
+    expect(endsEven([0, 0, 0, 0, 0], 4, 2)).toBe(false)
+  })
+
+  it("ends even when 5 players share 4 places for 5 rounds", () => {
+    expect(endsEven([0, 0, 0, 0, 0], 4, 5)).toBe(true)
+  })
+
+  it("counts the games already played", () => {
+    expect(endsEven([1, 1, 1, 1, 0], 4, 1)).toBe(false)
+    expect(endsEven([1, 1, 1, 1, 0], 4, 4)).toBe(true)
   })
 })
 
