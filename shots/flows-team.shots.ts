@@ -224,8 +224,10 @@ test("a broadcast team game: a friend sees teams, an added organiser adds and re
   await watcher.goto(watchLink(link))
   await expect(watcher.getByText("Watch only.")).toBeVisible()
 
+  // The whole first round is scored, so a team can join.
   await score(scorer, unscored(scorer).first(), 10)
-  await expect(courts(page).first()).toContainText("10")
+  await score(scorer, unscored(scorer).first(), 10)
+  await expect(courts(page).nth(1)).toContainText("10")
   await tap(watcher, 'button:has-text("Standings")')
   await expect(standings(watcher).locator("li")).toHaveCount(4)
   await expect(standings(watcher)).toContainText(" & ")

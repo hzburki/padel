@@ -563,12 +563,10 @@ describe("adding a player", () => {
     expect(addPlayer(t, "Ivy", "sameMatches", { newId: ids() }).rounds.slice(0, 3)).toEqual(t.rounds.slice(0, 3))
   })
 
-  it("rebuilds from the round after a partly scored round", () => {
+  it("won't add a player while a round is partly scored", () => {
     const t = playing(8, 2, 7, 3)
     t.rounds[3].matches[0].score = { a: 10, b: 6 }
-    const added = addPlayer(t, "Ivy", "sameMatches", { newId: ids() })
-    expect(added.rounds.slice(0, 4)).toEqual(t.rounds.slice(0, 4))
-    expect(added.players.at(-1)?.joinedAt).toBe(4)
+    expect(addPlayerProblems(t, "Ivy")).toEqual(["Score all of round 4 first."])
   })
 
   it("plays the new player only in rebuilt rounds", () => {
@@ -729,71 +727,10 @@ describe("removing a player", () => {
     expect(removePlayerProblems(once)).toEqual(["At least 4 players must stay in."])
   })
 
-  describe("from an unscored match in the partly scored round", () => {
-    // 9 players, 2 courts: round 4 has one match scored, one waiting, and one
-    // player sitting out.
-    function waitingRound() {
-      const t = playing(9, 2, 9, 3)
-      t.rounds[3].matches[0].score = { a: 10, b: 6 }
-      return t
-    }
-
-    it("removes them", () => {
-      const t = waitingRound()
-      expect(removePlayerProblems(t)).toEqual([])
-    })
-
-    it("puts the player sitting out in their place, so the other 3 keep their match", () => {
-      const t = waitingRound()
-      const match = t.rounds[3].matches[1]
-      const leaver = match.teamA[0]
-      const sub = t.rounds[3].benched[0]
-      const after = removePlayer(t, leaver, "sameTime", true).rounds[3]
-      expect(after.matches[1]).toEqual({ ...match, teamA: [sub, match.teamA[1]] })
-      expect(after.benched).toEqual([])
-    })
-
-    it("leaves the scored match in that round as it was", () => {
-      const t = waitingRound()
-      const after = removePlayer(t, t.rounds[3].matches[1].teamA[0], "sameTime", true)
-      expect(after.rounds[3].matches[0]).toEqual(t.rounds[3].matches[0])
-    })
-
-    it("puts in the player sitting out with the fewest games", () => {
-      // 10 players, 2 courts: two sit out round 4. Give one of them, `fewer`,
-      // a game less by swapping them out of an earlier match.
-      const t = playing(10, 2, 9, 3)
-      t.rounds[3].matches[0].score = { a: 10, b: 6 }
-      const games = (id: string) => t.rounds.slice(0, 3).filter((r) => placed({ ...t, rounds: [r] }, 0).includes(id)).length
-      const [fewer, more] = [...t.rounds[3].benched].sort((x, y) => games(x) - games(y))
-      const earlier = t.rounds.slice(0, 3).find((r) => placed({ ...t, rounds: [r] }, 0).includes(fewer) && r.benched.some((id) => id !== more))!
-      const swapIn = earlier.benched.find((id) => id !== more)!
-      for (const m of earlier.matches) {
-        m.teamA = m.teamA.map((id) => (id === fewer ? swapIn : id)) as typeof m.teamA
-        m.teamB = m.teamB.map((id) => (id === fewer ? swapIn : id)) as typeof m.teamB
-      }
-      earlier.benched = earlier.benched.map((id) => (id === swapIn ? fewer : id))
-
-      const after = removePlayer(t, t.rounds[3].matches[1].teamB[0], "sameTime", true).rounds[3]
-      expect(placed({ ...t, rounds: [after] }, 0)).toContain(fewer)
-      expect(after.benched).toEqual([more])
-    })
-
-    it("drops the match when nobody sits out, and the other 3 sit out instead", () => {
-      const t = playing(8, 2, 7, 3)
-      t.rounds[3].matches[0].score = { a: 10, b: 6 }
-      const match = t.rounds[3].matches[1]
-      const [leaver, ...others] = [...match.teamA, ...match.teamB]
-      const after = removePlayer(t, leaver, "sameTime", true).rounds[3]
-      expect(after.matches).toEqual([t.rounds[3].matches[0]])
-      expect([...after.benched].sort()).toEqual([...others].sort())
-    })
-  })
-
-  it("removes a player who sat out the partly scored round", () => {
+  it("won't remove a player while a round is partly scored", () => {
     const t = playing(9, 2, 9, 3)
     t.rounds[3].matches[0].score = { a: 10, b: 6 }
-    expect(removePlayerProblems(t)).toEqual([])
+    expect(removePlayerProblems(t)).toEqual(["Score all of round 4 first."])
   })
 
   it("won't remove a player once every round is scored", () => {
@@ -922,43 +859,11 @@ describe("removing a team", () => {
     }
   })
 
-  describe("from an unscored match in the partly scored round", () => {
-    it("puts the sitting team with the fewest games in a leaving team's unscored match", () => {
-      // 5 teams on 2 courts: round 2 has one match scored, one waiting, one team sitting out.
-      const t = teamPlaying(5, 2, 5, 1)
-      t.rounds[1].matches[0].score = { a: 10, b: 6 }
-      const before = teamsIn(t, 1)
-      const [leaving, staying] = before.matches[1] as [number, number]
-      const sub = before.benched[0]
-      const after = teamsIn(removeTeam(t, leaving, "sameTime", true), 1)
-      expect(after.matches[1]).toEqual([sub, staying])
-      expect(after.benched).toEqual([])
-    })
-
-    it("picks the sitting team with fewer games over one with more", () => {
-      // 7 teams on 2 courts: in round 3 the team that played twice sits out
-      // next to teams that played once.
-      const t = teamPlaying(7, 2, 7, 2)
-      t.rounds[2].matches[0].score = { a: 10, b: 6 }
-      const games = (team: number) => [0, 1].filter((r) => teamsIn(t, r).matches.flat().includes(team)).length
-      const sitting = teamsIn(t, 2).benched as number[]
-      expect(new Set(sitting.map(games)).size).toBe(2)
-      const [leaving, staying] = teamsIn(t, 2).matches[1] as [number, number]
-      const after = teamsIn(removeTeam(t, leaving, "sameTime", true), 2)
-      const sub = after.matches[1].find((team) => team !== staying)!
-      expect(games(sub)).toBe(Math.min(...sitting.map(games)))
-      expect(after.benched).toContain(sitting.find((team) => games(team) === 2))
-    })
-
-    it("drops a leaving team's unscored match when no team is sitting out", () => {
-      // 4 teams on 2 courts: nobody sits out.
-      const t = teamPlaying(4, 2, 3, 0)
-      t.rounds[0].matches[0].score = { a: 10, b: 6 }
-      const [leaving, staying] = teamsIn(t, 0).matches[1] as [number, number]
-      const after = removeTeam(t, leaving, "sameTime", true)
-      expect(teamsIn(after, 0).matches).toEqual([teamsIn(t, 0).matches[0]])
-      expect(teamsIn(after, 0).benched).toEqual([staying])
-    })
+  it("won't add or remove a team while a round is partly scored", () => {
+    const t = teamPlaying(5, 2, 5, 1)
+    t.rounds[1].matches[0].score = { a: 10, b: 6 }
+    expect(addTeamProblems(t, ["Ivy", "Jo"])).toEqual(["Score all of round 2 first."])
+    expect(removeTeamProblems(t)).toEqual(["Score all of round 2 first."])
   })
 })
 
@@ -1039,9 +944,11 @@ describe("a Team Americano through any mix of scores, teams joining and teams le
       let t = createTeamTournament({ ...valid, playerNames: names, courts, roundCount: 2 + Math.floor(rng() * 6) }, pairs, { now: 0, newId, rng })
       for (let step = 0; step < 8; step++) {
         const roll = rng()
-        const round = t.rounds[firstOpenRound(t)]
-        if (roll < 0.4 && round) {
-          t = setScore(t, firstOpenRound(t), round.matches[Math.floor(rng() * round.matches.length)].court, { a: 10, b: 6 })
+        // Score a match in the first round not fully scored.
+        const r = t.rounds.findIndex((round) => round.matches.some((m) => m.score === null))
+        const waiting = t.rounds[r]?.matches.filter((m) => m.score === null) ?? []
+        if (roll < 0.4 && waiting.length > 0) {
+          t = setScore(t, r, waiting[Math.floor(rng() * waiting.length)].court, { a: 10, b: 6 })
         } else if (roll < 0.7) {
           const joining: [string, string] = [`New${seed}x${step}a`, `New${seed}x${step}b`]
           if (addTeamProblems(t, joining).length === 0) t = addTeam(t, joining, rng() < 0.5 ? "sameTime" : "sameMatches", { newId, rng })

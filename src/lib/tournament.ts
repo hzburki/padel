@@ -376,7 +376,12 @@ function rebuild(tournament: Tournament, players: Player[], howLong: HowLong, rn
 // Why no player can join or leave right now, or null if they can.
 export function cannotChangePlayers(tournament: Tournament): string | null {
   if (tournament.finished) return "The tournament is finished."
-  if (firstOpenRound(tournament) === tournament.rounds.length) return "All rounds are played. Finish the tournament."
+  const from = firstOpenRound(tournament)
+  if (from === tournament.rounds.length) return "All rounds are played. Finish the tournament."
+  // A round half played is never changed: its other matches may be on court.
+  if (from > 0 && tournament.rounds[from - 1].matches.some((m) => m.score === null)) {
+    return `Score all of round ${from} first.`
+  }
   return null
 }
 
@@ -430,41 +435,14 @@ function withLeaver(tournament: Tournament, id: PlayerId, scaleUp: boolean): Pla
   return tournament.players.map((p) => (p.id === id ? { ...p, left: { scaleUp } } : p))
 }
 
-// The leaver taken out of any unscored match in the kept rounds (the partly
-// scored one). The player sitting out with the fewest games takes their
-// place, ties picked at random, so the other 3 keep their match. With nobody
-// sitting out, the match is dropped and the other 3 sit out instead.
-function withoutLeaverInKeptRounds(tournament: Tournament, id: PlayerId, rng: Rng = Math.random): Tournament {
-  const from = firstOpenRound(tournament)
-  const rounds = tournament.rounds.map((round, r) => {
-    const match = round.matches.find((m) => m.score === null && [...m.teamA, ...m.teamB].includes(id))
-    if (r >= from || !match) return round
-    const games = gamesCounted(tournament.players, tournament.rounds.slice(0, r))
-    const sub = shuffle(round.benched, rng).sort((x, y) => (games.get(x) ?? 0) - (games.get(y) ?? 0))[0]
-    if (sub === undefined) {
-      return {
-        matches: round.matches.filter((m) => m !== match),
-        benched: [...round.benched, ...match.teamA, ...match.teamB].filter((p) => p !== id),
-      }
-    }
-    const swap = (team: [PlayerId, PlayerId]) => team.map((p) => (p === id ? sub : p)) as [PlayerId, PlayerId]
-    return {
-      matches: round.matches.map((m) => (m === match ? { ...m, teamA: swap(m.teamA), teamB: swap(m.teamB) } : m)),
-      benched: round.benched.filter((p) => p !== sub),
-    }
-  })
-  return { ...tournament, rounds }
-}
-
 // The choices for removing a player, for the organiser to see before confirming.
 export function howLongAfterRemove(tournament: Tournament, id: PlayerId): HowLongChoices {
-  return howLongChoices(withoutLeaverInKeptRounds(tournament, id), withLeaver(tournament, id, true))
+  return howLongChoices(tournament, withLeaver(tournament, id, true))
 }
 
 // A copy where the player has left: their scored games stay and they play
-// no more. The rounds up to the last one with a score are kept, with someone
-// else in their unscored match there; the rest are made again without them.
-// Call only once removePlayerProblems() is empty.
+// no more. The rounds up to the last one with a score are kept; the rest are
+// made again without them. Call only once removePlayerProblems() is empty.
 export function removePlayer(
   tournament: Tournament,
   id: PlayerId,
@@ -472,7 +450,7 @@ export function removePlayer(
   scaleUp: boolean,
   rng?: Rng,
 ): Tournament {
-  return rebuild(withoutLeaverInKeptRounds(tournament, id, rng), withLeaver(tournament, id, scaleUp), howLong, rng)
+  return rebuild(tournament, withLeaver(tournament, id, scaleUp), howLong, rng)
 }
 
 // What stops a team from being added, worded for the organiser.
@@ -524,44 +502,17 @@ function withTeamLeft(tournament: Tournament, team: number, scaleUp: boolean): P
   return tournament.players.map((p) => (p.team === team ? { ...p, left: { scaleUp } } : p))
 }
 
-// The leaving team taken out of any unscored match in the kept rounds (the
-// partly scored one). The team sitting out with the fewest games takes its
-// place, ties picked at random, so the other team keeps its match. With no
-// team sitting out, the match is dropped and the other team sits out.
-function withoutTeamInKeptRounds(tournament: Tournament, team: number, rng: Rng = Math.random): Tournament {
-  const from = firstOpenRound(tournament)
-  const teamOf = new Map(tournament.players.map((p) => [p.id, p.team]))
-  const leaving = (pair: Team) => teamOf.get(pair[0]) === team
-  const rounds = tournament.rounds.map((round, r) => {
-    const match = round.matches.find((m) => m.score === null && (leaving(m.teamA) || leaving(m.teamB)))
-    if (r >= from || !match) return round
-    const staying = leaving(match.teamA) ? match.teamB : match.teamA
-    const games = gamesCounted(tournament.players, tournament.rounds.slice(0, r))
-    const sitting = teamsStillIn(tournament.players).filter(([id]) => round.benched.includes(id))
-    const sub = shuffle(sitting, rng).sort(([x], [y]) => (games.get(x) ?? 0) - (games.get(y) ?? 0))[0]
-    if (sub === undefined) {
-      return { matches: round.matches.filter((m) => m !== match), benched: [...round.benched, ...staying] }
-    }
-    const swap = (pair: Team) => (leaving(pair) ? sub : pair)
-    return {
-      matches: round.matches.map((m) => (m === match ? { ...m, teamA: swap(m.teamA), teamB: swap(m.teamB) } : m)),
-      benched: round.benched.filter((id) => !sub.includes(id)),
-    }
-  })
-  return { ...tournament, rounds }
-}
-
 // The choices for removing a team, for the organiser to see before confirming.
 export function howLongAfterRemoveTeam(tournament: Tournament, team: number): HowLongChoices {
-  return howLongChoices(withoutTeamInKeptRounds(tournament, team), withTeamLeft(tournament, team, true))
+  return howLongChoices(tournament, withTeamLeft(tournament, team, true))
 }
 
 // A copy where both players of a team have left: their scored games stay
 // and they play no more. The rounds up to the last one with a score are
-// kept, with another team in their unscored match there; the rest are made
-// again without them. Call only once removeTeamProblems() is empty.
+// kept; the rest are made again without them. Call only once
+// removeTeamProblems() is empty.
 export function removeTeam(tournament: Tournament, team: number, howLong: HowLong, scaleUp: boolean, rng?: Rng): Tournament {
-  return rebuild(withoutTeamInKeptRounds(tournament, team, rng), withTeamLeft(tournament, team, scaleUp), howLong, rng)
+  return rebuild(tournament, withTeamLeft(tournament, team, scaleUp), howLong, rng)
 }
 
 // How many of `before`'s scores are gone in `after` because their match was

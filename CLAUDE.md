@@ -161,7 +161,8 @@ round.
   as the count allows, everyone partners and faces everyone once.
 - A player joining or leaving (`addPlayer`, `removePlayer` in `tournament.ts`) keeps every round up to the
   last one with a score and makes the rest again with the same rules. A leaver stays in `players` with
-  `left`; a joiner has `joinedAt`.
+  `left`; a joiner has `joinedAt`. Neither is allowed while a round is partly scored
+  (`cannotChangePlayers`), so a kept round is always fully scored.
 - The schedule is made in `src/lib/americano.ts` (sitting out in `bench.ts`). React only shows it.
 
 ## Team Americano

@@ -63,8 +63,8 @@ unless you broadcast a game.
   works it out when it opens the game, and the first organiser's phone to do so finishes it for everyone.
 - Players join and leave a running Americano: menu, then Add or remove players. A new player plays from the round after the last
   one with a score; a player who leaves keeps their scores and is marked "left"; added again, they come back as a new player from 0. Scored rounds
-  never change; the rest are made again. A player who leaves before their match this round is replaced by someone
-  sitting out, or that match is dropped when nobody is. Each time the organiser picks **Same time** (the rounds left stay) or
+  never change; the rest are made again. While a round is partly scored, nobody can join or leave until it is
+  fully scored. Each time the organiser picks **Same time** (the rounds left stay) or
   **Same matches** (rounds are added or taken away so everyone plays about the games they were due). Each choice
   shows the rounds left, whether it ends on time or takes longer, and whether everyone ends on the same number of
   matches. For a

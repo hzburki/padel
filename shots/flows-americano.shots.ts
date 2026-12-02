@@ -295,6 +295,24 @@ test("a tournament is deleted from its menu, after asking", async ({ page }) => 
   await expect(page.getByText("No games yet")).toBeVisible()
 })
 
+test("nobody joins or leaves while a round is partly scored", async ({ page }) => {
+  await newAmericano(page, { name: "Half a round", players: NINE.slice(0, 8), courts: 2 })
+  await score(page, unscored(page).first(), 10)
+
+  await tap(page, 'button[aria-label="More"]')
+  await tap(page, 'button:has-text("Players")')
+  await expect(sheet(page).getByText("Score all of round 1 first.")).toBeVisible()
+  await expect(sheet(page).getByPlaceholder("Name")).toHaveCount(0)
+  await expect(sheet(page).getByRole("button", { name: /^Remove / })).toHaveCount(0)
+  await page.keyboard.press("Escape")
+
+  // Once the round is fully scored, players can change again.
+  await score(page, unscored(page).first(), 10)
+  await tap(page, 'button[aria-label="More"]')
+  await tap(page, 'button:has-text("Players")')
+  await expect(sheet(page).getByPlaceholder("Name")).toBeVisible()
+})
+
 test("a player joins and another leaves mid game: scored rounds stay, the rest are made again", async ({ page }) => {
   await newAmericano(page, { name: "Comings and goings", players: NINE.slice(0, 5) })
   await score(page, unscored(page).first(), 10)
