@@ -58,6 +58,13 @@ describe("suggestedTeamRounds", () => {
 })
 
 describe("generateTeamSchedule", () => {
+  it("makes the schedule for 24 teams on 6 courts in under a second", () => {
+    // Setup waits on this; a phone is several times slower than a laptop.
+    const started = performance.now()
+    generateTeamSchedule(teamsOf(24), 6, suggestedTeamRounds(24, 6), seededRng(1))
+    expect(performance.now() - started).toBeLessThan(1000)
+  })
+
   it("every team meets every other team once in one round robin of 4 teams on 2 courts", () => {
     for (let seed = 0; seed < 20; seed++) {
       const met = meetings(generateTeamSchedule(teamsOf(4), 2, 3, seededRng(seed)))

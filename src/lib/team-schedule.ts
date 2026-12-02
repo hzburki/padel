@@ -39,11 +39,16 @@ export function continueTeamSchedule(
 ): Round[] {
   // Many full attempts with different random choices; keep the fairest. A
   // round can paint the later ones into a corner, and a schedule is small.
+  // Stop early once one is as fair as any could be.
+  const keptMet = keptMeetings(kept, teams)
+  const matchCount = roundCount * courtsInPlay(teams.length, courts, TEAMS_PER_COURT)
+  const fairest = fairestCost(keptMet, teams.length, matchCount)
   let best: Round[] = []
   let bestCost = Infinity
-  for (let attempt = 0; attempt < 30; attempt++) {
-    const rounds = buildSchedule(kept, teams, startGames, courts, roundCount, rng)
-    const cost = meetingCost([...kept, ...rounds])
+  for (let attempt = 0; attempt < 200 && bestCost > fairest; attempt++) {
+    const meetings = keptMet.slice()
+    const rounds = buildSchedule(meetings, teams, startGames, courts, roundCount, rng)
+    const cost = meetingCost(meetings, teams.length)
     if (cost < bestCost) {
       best = rounds
       bestCost = cost
@@ -52,32 +57,35 @@ export function continueTeamSchedule(
   return best
 }
 
-// Teams go by their place in the list while the schedule is made.
-type Meetings = Map<string, number>
-const key = (x: number, y: number) => (x < y ? `${x}|${y}` : `${y}|${x}`)
-const met = (meetings: Meetings, x: number, y: number) => meetings.get(key(x, y)) ?? 0
+// How often each two teams met, by their place in the list: an n × n grid,
+// filled both ways.
+type Meetings = Int32Array
+const meet = (meetings: Meetings, n: number, x: number, y: number) => {
+  meetings[x * n + y]++
+  meetings[y * n + x]++
+}
 
 function buildSchedule(
-  kept: Round[],
+  meetings: Meetings,
   teams: Team[],
   startGames: Map<PlayerId, number>,
   courts: number,
   roundCount: number,
   rng: Rng,
 ): Round[] {
+  const n = teams.length
   const ids = teams.map((_, i) => String(i))
   const games = new Map(teams.map((team, i) => [String(i), startGames.get(team[0]) ?? 0]))
-  const meetings = keptMeetings(kept, teams)
   const rounds: Round[] = []
 
   for (let r = 0; r < roundCount; r++) {
-    const { benched, order } = pickRound(ids, games, meetings, courts, rng)
+    const { benched, order } = pickRound(ids, games, meetings, n, courts, rng)
 
     const matches: Match[] = []
     for (let m = 0; m < order.length / 2; m++) {
       const [a, b] = [order[2 * m], order[2 * m + 1]]
       matches.push({ court: m + 1, teamA: teams[a], teamB: teams[b], score: null })
-      meetings.set(key(a, b), met(meetings, a, b) + 1)
+      meet(meetings, n, a, b)
     }
     for (const t of order) games.set(String(t), (games.get(String(t)) ?? 0) + 1)
     rounds.push({ matches, benched: benched.flatMap((id) => teams[Number(id)]) })
@@ -88,13 +96,14 @@ function buildSchedule(
 // How often the teams still in met in the kept rounds, by their place in
 // `teams`. Teams no longer in are left out.
 function keptMeetings(kept: Round[], teams: Team[]): Meetings {
+  const n = teams.length
   const place = new Map(teams.flatMap((team, i) => team.map((id) => [id, i] as const)))
-  const meetings: Meetings = new Map()
+  const meetings: Meetings = new Int32Array(n * n)
   for (const { matches } of kept) {
     for (const { teamA, teamB } of matches) {
       const a = place.get(teamA[0])
       const b = place.get(teamB[0])
-      if (a !== undefined && b !== undefined) meetings.set(key(a, b), met(meetings, a, b) + 1)
+      if (a !== undefined && b !== undefined) meet(meetings, n, a, b)
     }
   }
   return meetings
@@ -102,14 +111,15 @@ function keptMeetings(kept: Round[], teams: Team[]): Meetings {
 
 // Who sits out and who plays whom in one round. Which of the teams tied on
 // games sit out decides who can meet, so a few draws of the bench are tried
-// and the one with the fewest repeat meetings wins.
-function pickRound(ids: string[], games: Map<string, number>, meetings: Meetings, courts: number, rng: Rng) {
+// and the one with the fewest repeat meetings wins. No repeat is the best a
+// round can do.
+function pickRound(ids: string[], games: Map<string, number>, meetings: Meetings, n: number, courts: number, rng: Rng) {
   let best = { benched: [] as string[], order: [] as number[] }
   let bestCost = Infinity
-  for (let draw = 0; draw < 10; draw++) {
+  for (let draw = 0; draw < 10 && bestCost > 0; draw++) {
     const benched = pickBench(ids, games, courts, rng, TEAMS_PER_COURT)
-    const order = pairUp(ids.filter((id) => !benched.includes(id)).map(Number), meetings, rng)
-    const cost = roundCost(order, meetings)
+    const sitting = new Set(benched)
+    const { order, cost } = pairUp(ids.filter((id) => !sitting.has(id)).map(Number), meetings, n, rng)
     if (cost < bestCost) {
       best = { benched, order }
       bestCost = cost
@@ -118,32 +128,25 @@ function pickRound(ids: string[], games: Map<string, number>, meetings: Meetings
   return best
 }
 
-// How many times the teams paired in this order have met before.
-function roundCost(order: number[], meetings: Meetings): number {
-  let cost = 0
-  for (let m = 0; m < order.length / 2; m++) cost += met(meetings, order[2 * m], order[2 * m + 1])
-  return cost
-}
-
 // Order the playing teams so that each two in a row are one match, meeting
 // as few times before as possible: a few random starts, each improved by
 // swapping teams until no swap helps.
-function pairUp(playing: number[], meetings: Meetings, rng: Rng): number[] {
-  const matchCost = (order: number[], m: number) => met(meetings, order[2 * m], order[2 * m + 1])
+function pairUp(playing: number[], meetings: Meetings, n: number, rng: Rng): { order: number[]; cost: number } {
+  const matchCost = (order: number[], m: number) => meetings[order[2 * m] * n + order[2 * m + 1]]
 
   let best = playing
   let bestCost = Infinity
-  for (let start = 0; start < 6; start++) {
+  for (let start = 0; start < 6 && bestCost > 0; start++) {
     const order = shuffle(playing, rng)
     let improved = true
     while (improved) {
       improved = false
       for (let i = 0; i < order.length; i++) {
-        for (let j = i + 1; j < order.length; j++) {
+        for (let j = (Math.floor(i / 2) + 1) * 2; j < order.length; j++) {
           const mi = Math.floor(i / 2)
           const mj = Math.floor(j / 2)
-          if (mi === mj) continue
           const before = matchCost(order, mi) + matchCost(order, mj)
+          if (before === 0) continue
           ;[order[i], order[j]] = [order[j], order[i]]
           const after = matchCost(order, mi) + matchCost(order, mj)
           if (after < before) improved = true
@@ -151,26 +154,41 @@ function pairUp(playing: number[], meetings: Meetings, rng: Rng): number[] {
         }
       }
     }
-    const cost = roundCost(order, meetings)
+    let cost = 0
+    for (let m = 0; m < order.length / 2; m++) cost += matchCost(order, m)
     if (cost < bestCost) {
       best = order
       bestCost = cost
     }
   }
-  return best
+  return { order: best, cost: bestCost }
 }
 
-// Sum of squared meeting counts, by team: lower means the teams meet each
-// other more evenly across the schedule.
-function meetingCost(rounds: Round[]): number {
-  const counts = new Map<string, number>()
-  for (const { matches } of rounds) {
-    for (const { teamA, teamB } of matches) {
-      const k = [teamA.join(), teamB.join()].sort().join("|")
-      counts.set(k, (counts.get(k) ?? 0) + 1)
-    }
+// Sum of squared meeting counts over every two teams: lower means the teams
+// meet each other more evenly.
+function meetingCost(meetings: Meetings, n: number): number {
+  let cost = 0
+  for (let x = 0; x < n; x++) for (let y = x + 1; y < n; y++) cost += meetings[x * n + y] ** 2
+  return cost
+}
+
+// The lowest meetingCost any schedule could reach: the new matches spread
+// over the two teams that have met least, level by level. Bench and court
+// limits can keep a schedule above it, never below.
+function fairestCost(meetings: Meetings, n: number, matchCount: number): number {
+  const counts: number[] = []
+  for (let x = 0; x < n; x++) for (let y = x + 1; y < n; y++) counts.push(meetings[x * n + y])
+  if (counts.length === 0) return 0
+  // Raise the lowest counts to `level` while the matches last.
+  let level = Math.min(...counts)
+  let left = matchCount
+  for (;;) {
+    const atOrBelow = counts.filter((c) => c <= level).length
+    if (atOrBelow > left) break
+    left -= atOrBelow
+    level++
   }
   let cost = 0
-  for (const c of counts.values()) cost += c * c
-  return cost
+  for (const c of counts) cost += Math.max(c, level) ** 2
+  return cost + left * (2 * level + 1)
 }
