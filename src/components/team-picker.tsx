@@ -7,29 +7,46 @@ import { clearSlot, fillSlot, fitTeams, randomTeams, unteamed, type TeamSlots } 
 // The Team Americano step of setup. First Random teams or Pick teams; then a
 // card per team, two slots each. × takes a player out; an empty slot opens
 // a list of the players in no team. `teams` is null until one is chosen.
+// While `pairProblem` stands (an odd count), Random, Pick and Shuffle make no
+// teams: the first press shows it, and it stays until the problem is gone.
 export function TeamPicker({
   names,
   teams,
+  pairProblem,
   onChange,
 }: {
   names: string[]
   teams: TeamSlots | null
+  pairProblem: string | null
   onChange: (teams: TeamSlots | null) => void
 }) {
   const [picking, setPicking] = useState<{ card: number; slot: 0 | 1 } | null>(null)
+  const [tried, setTried] = useState(false)
+  // Gone once the count is even, so the next odd count waits for a press again.
+  if (tried && pairProblem === null) setTried(false)
+
+  const makeTeams = (make: () => TeamSlots) => (pairProblem === null ? onChange(make()) : setTried(true))
+  const problem = tried && pairProblem !== null && (
+    <p role="alert" className="mt-2 px-1 text-sm font-medium text-destructive">
+      {pairProblem}
+    </p>
+  )
 
   if (teams === null) {
     return (
-      <div className="grid grid-cols-2 gap-2">
-        <Button variant="secondary" size="lg" className="text-primary" onClick={() => onChange(randomTeams(names))}>
-          <Shuffle aria-hidden strokeWidth={2.5} />
-          Random teams
-        </Button>
-        <Button variant="secondary" size="lg" className="text-primary" onClick={() => onChange(fitTeams([], names))}>
-          <Hand aria-hidden strokeWidth={2.5} />
-          Pick teams
-        </Button>
-      </div>
+      <>
+        <div className="grid grid-cols-2 gap-2">
+          <Button variant="secondary" size="lg" className="text-primary" onClick={() => makeTeams(() => randomTeams(names))}>
+            <Shuffle aria-hidden strokeWidth={2.5} />
+            Random teams
+          </Button>
+          <Button variant="secondary" size="lg" className="text-primary" onClick={() => makeTeams(() => fitTeams([], names))}>
+            <Hand aria-hidden strokeWidth={2.5} />
+            Pick teams
+          </Button>
+        </div>
+        {problem}
+      </>
     )
   }
 
@@ -69,10 +86,11 @@ export function TeamPicker({
           </li>
         ))}
       </ol>
-      <Button variant="ghost" className="mt-1 h-12 w-full text-base font-medium text-primary" onClick={() => onChange(randomTeams(names))}>
+      <Button variant="ghost" className="mt-1 h-12 w-full text-base font-medium text-primary" onClick={() => makeTeams(() => randomTeams(names))}>
         <Shuffle aria-hidden strokeWidth={2.5} />
         Shuffle
       </Button>
+      {problem}
 
       <PickSheet
         open={picking !== null}

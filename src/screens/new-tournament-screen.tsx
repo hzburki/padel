@@ -161,7 +161,7 @@ export function NewTournamentScreen({
               The tournament couldn't be saved on this phone. Try again.
             </p>
           )}
-          {/* Half a team is said in the Teams section. */}
+          {/* Half a team is said in the Teams section, once teams are asked for. */}
           {problems.length > 0 && names.length > 0 && problems[0] !== TEAMS_OF_TWO && (
             <p className="text-center text-sm text-muted-foreground">{problems[0]}</p>
           )}
@@ -244,14 +244,7 @@ export function NewTournamentScreen({
 
       {teamGame && names.length >= MIN_PLAYERS && (
         <Section title="Teams" count={teams && !halfTeam ? teams.length : undefined}>
-          {/* The team choice waits for an even count; the cards stay as they were. */}
-          {halfTeam ? (
-            <p role="alert" className="text-sm font-medium text-destructive">
-              {TEAMS_OF_TWO}
-            </p>
-          ) : (
-            <TeamPicker names={names} teams={teams} onChange={setSlots} />
-          )}
+          <TeamPicker names={names} teams={teams} pairProblem={halfTeam ? TEAMS_OF_TWO : null} onChange={setSlots} />
         </Section>
       )}
 
